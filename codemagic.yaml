@@ -1,0 +1,12 @@
+workflows:
+  debug-apk:
+    name: Gym Progress — debug APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      java_version: "17"
+    scripts:
+      - name: Build debug APK
+        script: ./gradlew assembleDebug
+    artifacts:
+      - app/build/outputs/apk/debug/app-debug.apk

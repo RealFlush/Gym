@@ -394,7 +394,7 @@ class GymDb(context: android.content.Context) : SQLiteOpenHelper(context, "gym_p
     )
 }
 
-@Composable fun WorkoutScreen(db: GymDb, workoutId: Long?, workoutTitle: String, onStart: (List<Long>) -> Unit, onRefresh: () -> Unit, onFinish: () -> Unit, exercises: List<Exercise>) {
+@Composable fun ColumnScope.WorkoutScreen(db: GymDb, workoutId: Long?, workoutTitle: String, onStart: (List<Long>) -> Unit, onRefresh: () -> Unit, onFinish: () -> Unit, exercises: List<Exercise>) {
     var chosen by remember { mutableStateOf(setOf<Long>()) }
     var localRefresh by remember { mutableIntStateOf(0) }
     var restSeconds by remember { mutableIntStateOf(90) }
