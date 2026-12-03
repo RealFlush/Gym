@@ -1,0 +1,124 @@
+package com.gymprogress.app.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        ExerciseEntity::class,
+        WorkoutEntity::class,
+        WorkoutSetEntity::class,
+        TemplateEntity::class,
+        TemplateExerciseEntity::class,
+        BodyWeightEntity::class,
+        BodyMeasurementEntity::class,
+        BodyCompositionEntity::class,
+        ProfileEntity::class
+    ],
+    version = 4,
+    exportSchema = true
+)
+abstract class GymDatabase : RoomDatabase() {
+    abstract fun exercisesDao(): ExercisesDao
+    abstract fun workoutsDao(): WorkoutsDao
+    abstract fun workoutSetsDao(): WorkoutSetsDao
+    abstract fun templatesDao(): TemplatesDao
+    abstract fun progressDao(): ProgressDao
+    abstract fun exportDao(): ExportDao
+
+    companion object {
+        private val STARTER_EXERCISES = listOf(
+            listOf("Shoulder Press", "Плечи", 3, 10), listOf("Incline Press", "Грудь", 3, 10),
+            listOf("Seated Row", "Спина", 3, 12), listOf("Lat Pulldown", "Спина", 3, 12),
+            listOf("Leg Curl", "Ноги", 3, 12), listOf("Leg Press", "Ноги", 3, 12),
+            listOf("Chest Press", "Грудь", 3, 10), listOf("Biceps Curl", "Бицепс", 3, 12),
+            listOf("Triceps Extension", "Трицепс", 3, 12), listOf("Romanian Deadlift", "Ноги / ягодицы", 3, 12)
+        )
+        private val STARTER_TEMPLATES = listOf(
+            Triple("A", "Верх тела · жим и тяга", listOf("Incline Press", "Shoulder Press", "Seated Row", "Lat Pulldown", "Triceps Extension", "Biceps Curl")),
+            Triple("B", "Ноги и ягодицы", listOf("Leg Press", "Leg Curl", "Romanian Deadlift")),
+            Triple("C", "Смешанная тренировка", listOf("Chest Press", "Lat Pulldown", "Shoulder Press", "Leg Curl", "Biceps Curl", "Triceps Extension"))
+        )
+
+        fun seedExercises(db: SupportSQLiteDatabase) {
+            STARTER_EXERCISES.forEach { e ->
+                db.execSQL("INSERT INTO exercises(name, muscle, sets, reps) VALUES(?, ?, ?, ?)", arrayOf(e[0], e[1], e[2], e[3]))
+            }
+        }
+
+        fun seedTemplates(db: SupportSQLiteDatabase) {
+            STARTER_TEMPLATES.forEach { (code, name, exerciseNames) ->
+                db.execSQL("INSERT OR IGNORE INTO templates(code, name) VALUES(?, ?)", arrayOf(code, name))
+                exerciseNames.forEachIndexed { index, exerciseName ->
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO template_exercises(template_id, exercise_id, position, sets, reps) " +
+                            "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, 3, 10 FROM exercises e WHERE e.name = ?",
+                        arrayOf(code, index, exerciseName)
+                    )
+                }
+            }
+        }
+
+        private val seedCallback = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                seedExercises(db)
+                seedTemplates(db)
+            }
+        }
+
+        fun build(context: Context): GymDatabase =
+            Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addCallback(seedCallback)
+                .build()
+
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS template_exercises(template_id INTEGER NOT NULL, exercise_id INTEGER NOT NULL, position INTEGER NOT NULL, sets INTEGER NOT NULL DEFAULT 3, reps INTEGER NOT NULL DEFAULT 10, PRIMARY KEY(template_id, exercise_id))")
+                seedTemplates(db)
+            }
+        }
+
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE template_exercises ADD COLUMN sets INTEGER NOT NULL DEFAULT 3")
+                db.execSQL("ALTER TABLE template_exercises ADD COLUMN reps INTEGER NOT NULL DEFAULT 10")
+                db.execSQL(
+                    "UPDATE template_exercises SET sets = COALESCE((SELECT sets FROM exercises WHERE exercises.id = template_exercises.exercise_id), 3), " +
+                        "reps = COALESCE((SELECT reps FROM exercises WHERE exercises.id = template_exercises.exercise_id), 10)"
+                )
+            }
+        }
+
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS workout_sets_new(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, workout_id INTEGER NOT NULL, exercise_id INTEGER NOT NULL, set_no INTEGER NOT NULL, weight REAL NOT NULL, reps INTEGER NOT NULL, done INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO workout_sets_new(id, workout_id, exercise_id, set_no, weight, reps, done) SELECT id, workout_id, exercise_id, set_no, weight, reps, done FROM workout_sets")
+                db.execSQL("DROP TABLE workout_sets")
+                db.execSQL("ALTER TABLE workout_sets_new RENAME TO workout_sets")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS templates_new(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL)")
+                db.execSQL("INSERT INTO templates_new(id, code, name) SELECT id, code, name FROM templates")
+                db.execSQL("DROP TABLE templates")
+                db.execSQL("ALTER TABLE templates_new RENAME TO templates")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_templates_code ON templates(code)")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS template_exercises_new(template_id INTEGER NOT NULL, exercise_id INTEGER NOT NULL, position INTEGER NOT NULL, sets INTEGER NOT NULL, reps INTEGER NOT NULL, PRIMARY KEY(template_id, exercise_id))")
+                db.execSQL("INSERT INTO template_exercises_new(template_id, exercise_id, position, sets, reps) SELECT template_id, exercise_id, position, sets, reps FROM template_exercises")
+                db.execSQL("DROP TABLE template_exercises")
+                db.execSQL("ALTER TABLE template_exercises_new RENAME TO template_exercises")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS body_measurements(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, measured_at INTEGER NOT NULL, neck REAL NOT NULL, chest REAL NOT NULL, waist REAL NOT NULL, hips REAL NOT NULL, biceps_left REAL NOT NULL, biceps_right REAL NOT NULL, forearm_left REAL NOT NULL, forearm_right REAL NOT NULL, thigh_left REAL NOT NULL, thigh_right REAL NOT NULL, calf_left REAL NOT NULL, calf_right REAL NOT NULL)")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS body_composition(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, measured_at INTEGER NOT NULL, fat_pct REAL NOT NULL, muscle_kg REAL NOT NULL, water_pct REAL NOT NULL, visceral INTEGER NOT NULL)")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS profile(id INTEGER NOT NULL, height REAL NOT NULL, sex TEXT NOT NULL, age INTEGER NOT NULL, target_weight REAL NOT NULL, weight_unit TEXT NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+    }
+}
