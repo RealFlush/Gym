@@ -48,6 +48,7 @@ import com.gymprogress.app.data.ExerciseRow
 import com.gymprogress.app.data.ProgressPoint
 import com.gymprogress.app.data.WorkoutEntity
 import kotlin.math.roundToInt
+import java.util.Date
 
 data class MeasurementZone(val name: String, val get: (BodyMeasurementEntity) -> Double)
 
