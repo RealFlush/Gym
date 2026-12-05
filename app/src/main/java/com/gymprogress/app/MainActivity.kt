@@ -255,6 +255,8 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                 workoutId = id,
                 unit = unit,
                 onDelete = { vm.deleteWorkout(it) },
+                onUpdateSet = { id, weight, reps, done -> vm.updatePastSet(id, weight, reps, done) },
+                onUpdateWorkout = { id, title, started -> vm.updateWorkoutDetails(id, title, started) },
                 onDismiss = { detailsWorkoutId = null }
             )
         }
