@@ -88,6 +88,17 @@ abstract class GymDatabase : RoomDatabase() {
             STARTER_EXERCISES.forEach { e ->
                 db.execSQL("INSERT INTO exercises(name, muscle, sets, reps) VALUES(?, ?, ?, ?)", arrayOf(e[0], e[1], e[2], e[3]))
             }
+            seedExtraExercises(db)
+        }
+
+        private fun seedExtraExercises(db: SupportSQLiteDatabase) {
+            EXTRA_EXERCISES.forEach { e ->
+                db.execSQL(
+                    "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
+                        "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
+                    arrayOf(e[0], e[1], e[2], e[3], e[0])
+                )
+            }
         }
 
         fun seedTemplates(db: SupportSQLiteDatabase) {
@@ -219,13 +230,7 @@ abstract class GymDatabase : RoomDatabase() {
          */
         private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                EXTRA_EXERCISES.forEach { e ->
-                    db.execSQL(
-                        "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
-                            "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
-                        arrayOf(e[0], e[1], e[2], e[3], e[0])
-                    )
-                }
+                seedExtraExercises(db)
             }
         }
 
