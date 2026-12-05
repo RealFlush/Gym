@@ -98,6 +98,7 @@ fun ProgressScreen(
     onDeleteComposition: (Long) -> Unit,
     onDeleteWorkout: (Long) -> Unit,
     activeWorkoutId: Long?,
+    onOpenWorkout: (Long) -> Unit = {},
     onExport: () -> Unit
 ) {
     val wUnit = GymViewModel.unitLabel(unit)
@@ -127,7 +128,7 @@ fun ProgressScreen(
     ExerciseDynamicsPanel(vm, exercises, suggestions, unit)
     Spacer(Modifier.height(12.dp))
 
-    WorkoutHistoryPanel(workoutHistory, activeWorkoutId, onDeleteWorkout)
+    WorkoutHistoryPanel(workoutHistory, activeWorkoutId, onDeleteWorkout, onOpenWorkout)
     Spacer(Modifier.height(12.dp))
 
     Button(onClick = onExport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
@@ -443,16 +444,21 @@ private fun ExerciseDynamicsPanel(vm: GymViewModel, exercises: List<ExerciseRow>
 }
 
 @Composable
-private fun WorkoutHistoryPanel(history: List<WorkoutEntity>, activeWorkoutId: Long?, onDelete: (Long) -> Unit) {
+private fun WorkoutHistoryPanel(history: List<WorkoutEntity>, activeWorkoutId: Long?, onDelete: (Long) -> Unit, onOpen: (Long) -> Unit) {
     Panel {
         SectionTitle("ИСТОРИЯ ТРЕНИРОВОК")
+        Spacer(Modifier.height(4.dp))
+        Text("Нажми на тренировку, чтобы увидеть подходы и объём", color = Muted, fontSize = 11.sp)
         if (history.isEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text("Пока нет тренировок", color = Muted, fontSize = 12.sp)
         } else {
             Spacer(Modifier.height(6.dp))
             history.take(20).forEach { w ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(w.id) }.padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(w.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (w.id == activeWorkoutId) Accent else androidx.compose.ui.graphics.Color.White)
                         Text(formatDate(w.started, "dd.MM.yyyy HH:mm"), color = Muted, fontSize = 11.sp)

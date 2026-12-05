@@ -1,5 +1,6 @@
 package com.gymprogress.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,15 +41,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gymprogress.app.GymViewModel
@@ -115,6 +121,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ColumnScope.ExerciseListScreen(
     exercises: List<ExerciseRow>,
@@ -123,42 +130,76 @@ fun ColumnScope.ExerciseListScreen(
     unit: String,
     onToggle: (Long) -> Unit,
     onAdd: () -> Unit,
-    onDelete: (ExerciseRow) -> Unit,
+    onArchive: (ExerciseRow) -> Unit,
     allowDelete: Boolean = true,
+    onAttachPhoto: (ExerciseRow) -> Unit = {},
     trailing: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     var pendingDelete by remember { mutableStateOf<ExerciseRow?>(null) }
+    var query by remember { mutableStateOf("") }
+    var muscleFilter by remember { mutableStateOf<String?>(null) }
+    var compact by remember { mutableStateOf(false) }
+
     Header("Упражнения", "Отметь нужные для своей тренировки")
     Button(onClick = onAdd, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
         Icon(Icons.Default.Add, null)
         Spacer(Modifier.width(6.dp))
         Text("Добавить упражнение")
     }
-    Spacer(Modifier.height(10.dp))
-    Text("Выбрано: ${selected.size}", color = Accent, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        query, { query = it }, Modifier.fillMaxWidth(),
+        label = { Text("Поиск по названию") }, singleLine = true,
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }
+    )
+    Spacer(Modifier.height(8.dp))
+    val muscles = exercises.map { it.muscle }.filter { it.isNotBlank() }.distinct().sorted()
+    if (muscles.isNotEmpty()) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = muscleFilter == null, onClick = { muscleFilter = null }, label = { Text("Все") })
+            muscles.forEach { m ->
+                FilterChip(selected = muscleFilter == m, onClick = { muscleFilter = if (muscleFilter == m) null else m }, label = { Text(m) })
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+        Text("Выбрано: ${selected.size}", color = Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        FilterChip(selected = compact, onClick = { compact = !compact }, label = { Text(if (compact) "Компактно" else "Подробно") })
+    }
+    val filtered = exercises
+        .filter { muscleFilter == null || it.muscle == muscleFilter }
+        .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+        .sortedWith(compareBy({ it.muscle }, { it.name }))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-        items(exercises, key = { it.id }) { e ->
+        items(filtered, key = { it.id }) { e ->
             val suggested = suggestions[e.id] ?: 0.0
             Row(
-                Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).clickable { onToggle(e.id) }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).clickable { onToggle(e.id) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                ExerciseImage(e.image, if (compact) 40.dp else 56.dp)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.name, fontWeight = FontWeight.SemiBold)
                     Text("${e.muscle} · ${e.sets} × ${e.reps}", color = Muted, fontSize = 12.sp)
-                    Text(
-                        if (e.lastWeight > 0) "Последний: ${fmt(GymViewModel.displayWeight(e.lastWeight, unit))} ${GymViewModel.unitLabel(unit)} · рекорд: ${fmt(GymViewModel.displayWeight(e.personalRecord, unit))} ${GymViewModel.unitLabel(unit)}"
-                        else "Вес ещё не задан",
-                        color = Accent, fontSize = 12.sp
-                    )
-                    if (suggested > e.lastWeight && e.lastWeight > 0) {
-                        Text("Предлагаем увеличить до ${fmt(GymViewModel.displayWeight(suggested, unit))} ${GymViewModel.unitLabel(unit)}", color = Accent, fontSize = 11.sp)
+                    if (!compact) {
+                        Text(
+                            if (e.lastWeight > 0) "Последний: ${fmt(GymViewModel.displayWeight(e.lastWeight, unit))} ${GymViewModel.unitLabel(unit)} · рекорд: ${fmt(GymViewModel.displayWeight(e.personalRecord, unit))} ${GymViewModel.unitLabel(unit)}"
+                            else "Вес ещё не задан",
+                            color = Accent, fontSize = 12.sp
+                        )
+                        if (suggested > e.lastWeight && e.lastWeight > 0) {
+                            Text("Предлагаем увеличить до ${fmt(GymViewModel.displayWeight(suggested, unit))} ${GymViewModel.unitLabel(unit)}", color = Accent, fontSize = 11.sp)
+                        }
                     }
+                }
+                if (allowDelete) {
+                    TextButton(onClick = { onAttachPhoto(e) }, contentPadding = PaddingValues(horizontal = 2.dp)) { Text("📷", fontSize = 15.sp) }
                 }
                 Checkbox(checked = selected.contains(e.id), onCheckedChange = { onToggle(e.id) }, colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Bg))
                 if (allowDelete) {
                     IconButton(onClick = { pendingDelete = e }) {
-                        Icon(Icons.Default.Delete, "Удалить", tint = Muted)
+                        Icon(Icons.Default.Delete, "В архив", tint = Muted)
                     }
                 }
             }
@@ -168,10 +209,10 @@ fun ColumnScope.ExerciseListScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Удалить упражнение?") },
-            text = { Text("«${target.name}» будет удалено вместе со всеми его подходами в истории тренировок. Действие необратимо.") },
+            title = { Text("Убрать в архив?") },
+            text = { Text("«${target.name}» скроется из каталога и списков выбора, но все подходы в истории тренировок сохранятся.") },
             confirmButton = {
-                TextButton(onClick = { onDelete(target); pendingDelete = null }) { Text("Удалить", color = Danger) }
+                TextButton(onClick = { onArchive(target); pendingDelete = null }) { Text("В архив", color = Danger) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },
             containerColor = SurfaceDark
@@ -185,9 +226,17 @@ fun TemplatesScreen(
     exercises: List<ExerciseRow>,
     unit: String,
     onEdit: (TemplateWithExercises) -> Unit,
+    onCopy: (TemplateWithExercises) -> Unit,
+    onCreate: () -> Unit,
     onStart: (TemplateWithExercises) -> Unit
 ) {
-    Header("Шаблоны A / B / C", "Настраивай состав, подходы и повторения")
+    Header("Шаблоны", "Рекомендуемая программа A / B / C и свои шаблоны")
+    OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.Add, null)
+        Spacer(Modifier.width(6.dp))
+        Text("Новый шаблон (D / E / F …)")
+    }
+    Spacer(Modifier.height(10.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
         items(templates, key = { it.template.id }) { t ->
             Panel {
@@ -202,10 +251,14 @@ fun TemplatesScreen(
                 Spacer(Modifier.height(10.dp))
                 val names = exercises.associateBy { it.id }
                 t.items.sortedBy { it.position }.forEach { item ->
-                    Text("• ${names[item.exerciseId]?.name ?: "—"} — ${item.sets} × ${item.reps}", color = Muted, fontSize = 13.sp)
+                    val rest = if (item.restSeconds > 0) " · отдых ${item.restSeconds}с" else ""
+                    Text("• ${names[item.exerciseId]?.name ?: "—"} — ${item.sets} × ${item.reps}$rest", color = Muted, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { onEdit(t) }, modifier = Modifier.fillMaxWidth()) { Text("Редактировать шаблон") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onEdit(t) }, modifier = Modifier.weight(1f)) { Text("Редактировать") }
+                    OutlinedButton(onClick = { onCopy(t) }, modifier = Modifier.weight(1f)) { Text("Копировать") }
+                }
                 Spacer(Modifier.height(6.dp))
                 Button(onClick = { onStart(t) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
                     Icon(Icons.Default.PlayArrow, null)
@@ -218,16 +271,38 @@ fun TemplatesScreen(
 }
 
 @Composable
+fun NewTemplateDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новый шаблон") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(code, { code = it }, label = { Text("Код (например D, E, F)") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (code.isNotBlank()) onCreate(code, name.ifBlank { "Мой шаблон" }) }, enabled = code.isNotBlank()) { Text("Создать") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        containerColor = SurfaceDark
+    )
+}
+
+@Composable
 fun TemplateEditorDialog(
     template: TemplateWithExercises,
     exercises: List<ExerciseRow>,
     onDismiss: () -> Unit,
-    onSave: (List<Triple<Long, Int, Int>>) -> Unit
+    onSave: (String, List<TemplateItem>) -> Unit
 ) {
+    var name by remember(template.template.id) { mutableStateOf(template.template.name) }
     var items by remember(template.template.id) {
         mutableStateOf(
             template.items.sortedBy { it.position }.mapNotNull { item ->
-                exercises.firstOrNull { it.id == item.exerciseId }?.let { e -> TemplateItem(item.exerciseId, e.name, item.sets, item.reps) }
+                exercises.firstOrNull { it.id == item.exerciseId }?.let { e -> TemplateItem(item.exerciseId, e.name, item.sets, item.reps, item.restSeconds) }
             }
         )
     }
@@ -238,12 +313,15 @@ fun TemplateEditorDialog(
         title = { Text("Шаблон ${template.template.code}") },
         text = {
             Column(Modifier.heightIn(max = 520.dp)) {
-                Text("Добавляй упражнения, меняй порядок и настраивай объём работы.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Название шаблона") }, singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Text("Добавляй упражнения, меняй порядок, настраивай объём и время отдыха.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items.forEachIndexed { index, item ->
                         var setsText by remember(item.exerciseId) { mutableStateOf(item.sets.toString()) }
                         var repsText by remember(item.exerciseId) { mutableStateOf(item.reps.toString()) }
+                        var restText by remember(item.exerciseId) { mutableStateOf(if (item.rest > 0) item.rest.toString() else "") }
                         Column(Modifier.fillMaxWidth().background(Surface2, RoundedCornerShape(12.dp)).padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -251,7 +329,7 @@ fun TemplateEditorDialog(
                                 TextButton(onClick = { if (index < items.lastIndex) items = items.toMutableList().also { val x = it.removeAt(index); it.add(index + 1, x) } }, enabled = index < items.lastIndex, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("↓") }
                                 TextButton(onClick = { items = items.filterNot { it.exerciseId == item.exerciseId } }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("✕", color = Danger) }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(setsText, { value ->
                                     val v = value.toIntOrNull()
                                     if (v == null) setsText = value
@@ -264,10 +342,18 @@ fun TemplateEditorDialog(
                                     val v = value.toIntOrNull()
                                     if (v == null) repsText = value
                                     else {
-                                        val c = v.coerceIn(1, 100); repsText = c.toString()
+                                        val c = v.coerceIn(1, 300); repsText = c.toString()
                                         items = items.map { if (it.exerciseId == item.exerciseId) it.copy(reps = c) else it }
                                     }
                                 }, Modifier.weight(1f), label = { Text("Повторения") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                                OutlinedTextField(restText, { value ->
+                                    val v = value.toIntOrNull()
+                                    if (v == null) restText = value
+                                    else {
+                                        val c = v.coerceIn(0, 600); restText = if (c == 0) "" else c.toString()
+                                        items = items.map { if (it.exerciseId == item.exerciseId) it.copy(rest = c) else it }
+                                    }
+                                }, Modifier.weight(1f), label = { Text("Отдых, с") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                             }
                         }
                     }
@@ -282,7 +368,7 @@ fun TemplateEditorDialog(
                     androidx.compose.material3.DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         available.forEach { e ->
                             androidx.compose.material3.DropdownMenuItem(text = { Text(e.name) }, onClick = {
-                                items = items + TemplateItem(e.id, e.name, e.sets, e.reps)
+                                items = items + TemplateItem(e.id, e.name, e.sets, e.reps, 90)
                                 addMenu = false
                             })
                         }
@@ -290,13 +376,13 @@ fun TemplateEditorDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(items.map { Triple(it.exerciseId, it.sets, it.reps) }) }) { Text("Сохранить") } },
+        confirmButton = { TextButton(onClick = { onSave(name.ifBlank { template.template.name }, items) }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
         containerColor = SurfaceDark
     )
 }
 
-data class TemplateItem(val exerciseId: Long, val name: String, val sets: Int, val reps: Int)
+data class TemplateItem(val exerciseId: Long, val name: String, val sets: Int, val reps: Int, val rest: Int = 0)
 
 @Composable
 fun ColumnScope.WorkoutScreen(
@@ -325,7 +411,7 @@ fun ColumnScope.WorkoutScreen(
             unit = unit,
             onToggle = onToggle,
             onAdd = {},
-            onDelete = {},
+            onArchive = {},
             allowDelete = false,
             trailing = {
                 Button(
@@ -366,13 +452,27 @@ fun ColumnScope.WorkoutScreen(
             }
         }
         var showAddToWorkout by remember { mutableStateOf(false) }
+        val exercisesById = remember(exercises) { exercises.associateBy { it.id } }
         val groups = remember(sets) { sets.groupBy { it.exerciseId }.values.toList() }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             groups.forEachIndexed { gi, group ->
                 val exerciseId = group.first().exerciseId
+                val groupRest = group.first().restSeconds.takeIf { it > 0 }
                 item(key = "head$exerciseId") {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
-                        Text(group.first().exerciseName, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        ExerciseImage(exercisesById[exerciseId]?.image, 44.dp)
+                        if (exercisesById[exerciseId]?.image != null) Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(group.first().exerciseName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            if (groupRest != null) {
+                                Text("отдых ${groupRest}с", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        if (groupRest != null) {
+                            TextButton(onClick = { RestTimer.start(groupRest) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Icon(Icons.Default.Timer, null, tint = Accent)
+                            }
+                        }
                         TextButton(
                             onClick = { onMoveExercise(exerciseId, -1) },
                             enabled = gi > 0,
@@ -451,14 +551,29 @@ fun AddExerciseToWorkoutDialog(
 
 @Composable
 fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean) -> Unit, onDelete: (Long) -> Unit) {
+    // Ввод хранится локально и уходит в базу только при потере фокуса,
+    // нажатии «Готово» на клавиатуре или отметке подхода — так текст
+    // и курсор не сбрасываются во время ввода.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+
     // Единица ввода подхода: по умолчанию — из профиля, но можно переключить на lb
     // для тренажёров с разметкой в фунтах. В базе вес всегда хранится в кг.
     var entryUnit by remember(s.id) { mutableStateOf(unit) }
-    var weight by remember(s.id, s.weight, entryUnit) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, entryUnit))) }
-    var reps by remember(s.id, s.reps) { mutableStateOf(s.reps.toString()) }
+    var weight by remember(s.id) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, entryUnit))) }
+    var reps by remember(s.id) { mutableStateOf(if (s.reps > 0) s.reps.toString() else "") }
+
     fun parsedKg(): Double {
         val v = parseDecimal(weight) ?: return 0.0
         return GymViewModel.toKg(v, entryUnit)
+    }
+    fun commit(done: Boolean = s.done == 1) {
+        onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, done)
+    }
+    fun toggleUnit() {
+        val kg = parsedKg()
+        entryUnit = if (entryUnit == "LB") "KG" else "LB"
+        weight = if (kg <= 0.0) "" else fmt(GymViewModel.displayWeight(kg, entryUnit))
+        commit()
     }
     Row(
         Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 9.dp),
@@ -466,25 +581,29 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
     ) {
         Column(Modifier.width(42.dp)) { Text("${s.setNo}", color = Muted); Text("подх.", color = Muted, fontSize = 9.sp) }
         OutlinedTextField(
-            weight, { weight = it; onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, s.done == 1) },
-            Modifier.weight(1f), label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            weight, { weight = it },
+            Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
+            label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
         )
         TextButton(
-            onClick = { entryUnit = if (entryUnit == "LB") "KG" else "LB" },
+            onClick = { toggleUnit() },
             contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier.width(44.dp)
         ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
         Spacer(Modifier.width(3.dp))
         OutlinedTextField(
-            reps, { reps = it; onChange(s.id, parsedKg(), it.toIntOrNull() ?: 0, s.done == 1) },
-            Modifier.width(70.dp), label = { Text("повт.") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            reps, { reps = it },
+            Modifier.width(76.dp).onFocusChanged { if (!it.isFocused) commit() },
+            label = { Text(if (s.targetReps > 0) "повт. из ${s.targetReps}" else "повт.") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
         )
         Spacer(Modifier.width(2.dp))
         Checkbox(
             checked = s.done == 1,
-            onCheckedChange = { onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, it) },
+            onCheckedChange = { commit(done = it) },
             colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Bg)
         )
         IconButton(onClick = { onDelete(s.id) }, modifier = Modifier.width(34.dp)) {
@@ -516,6 +635,71 @@ fun AddExerciseDialog(onDismiss: () -> Unit, onSave: (String, String, Int, Int) 
             }, enabled = name.isNotBlank()) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        containerColor = SurfaceDark
+    )
+}
+
+@Composable
+fun WorkoutDetailsDialog(
+    workoutId: Long,
+    unit: String,
+    onDelete: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val vm: GymViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    var details by remember(workoutId) { mutableStateOf<com.gymprogress.app.data.WorkoutDetails?>(null) }
+    LaunchedEffect(workoutId) {
+        details = vm.workoutDetails(workoutId)
+    }
+    val d = details
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(d?.workout?.title ?: "Тренировка") },
+        text = {
+            if (d == null) {
+                Text("Загрузка…", color = Muted)
+            } else {
+                Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
+                    val dateStr = formatDate(d.workout.started, "dd.MM.yyyy HH:mm")
+                    Text(dateStr, color = Muted, fontSize = 13.sp)
+                    val fin = d.workout.finished
+                    if (fin != null && fin > d.workout.started) {
+                        val mins = (fin - d.workout.started) / 60000
+                        Text("Продолжительность: ~${mins} мин", color = Muted, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val wUnit = GymViewModel.unitLabel(unit)
+                    val volume = GymViewModel.displayWeight(d.volume, unit)
+                    Text("Объём (Σ вес × повторения): ${fmt(volume)} $wUnit", color = Accent, fontWeight = FontWeight.SemiBold)
+                    d.prevVolume?.let { prev ->
+                        val delta = d.volume - prev
+                        val sign = if (delta >= 0) "+" else ""
+                        Text(
+                            "Предыдущая такая же тренировка: ${fmt(GymViewModel.displayWeight(prev, unit))} $wUnit ($sign${fmt(GymViewModel.displayWeight(delta, unit))})",
+                            color = Muted, fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    d.sets.groupBy { it.exerciseName }.forEach { (name, group) ->
+                        Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        group.forEach { s ->
+                            val mark = if (s.done == 1) "✓" else "○"
+                            val target = if (s.targetReps > 0 && s.targetReps != s.reps) " (цель ${s.targetReps})" else ""
+                            Text(
+                                "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
+                                color = if (s.done == 1) androidx.compose.ui.graphics.Color.White else Muted,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDelete(workoutId); onDismiss() }) { Text("Удалить тренировку", color = Danger) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
         containerColor = SurfaceDark
     )
 }

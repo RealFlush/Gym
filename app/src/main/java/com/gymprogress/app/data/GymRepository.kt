@@ -32,7 +32,7 @@ class GymRepository(
             val e = all[id] ?: return@forEach
             val weight = weightFor(e)
             repeat(e.sets.coerceIn(1, 10)) { i ->
-                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = id, setNo = i + 1, weight = weight, reps = e.reps, done = 0, pos = ++pos))
+                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = id, setNo = i + 1, weight = weight, reps = e.reps, done = 0, pos = ++pos, targetReps = e.reps))
             }
         }
         setsDao.insertAll(sets)
@@ -48,7 +48,7 @@ class GymRepository(
             val e = all[item.exerciseId] ?: return@forEach
             val weight = weightFor(e)
             repeat(item.sets.coerceIn(1, 10)) { i ->
-                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = item.exerciseId, setNo = i + 1, weight = weight, reps = item.reps.coerceIn(1, 100), done = 0, pos = ++pos))
+                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = item.exerciseId, setNo = i + 1, weight = weight, reps = item.reps.coerceIn(1, 100), done = 0, pos = ++pos, targetReps = item.reps.coerceIn(1, 100), restSeconds = item.restSeconds))
             }
         }
         setsDao.insertAll(sets)
@@ -61,7 +61,7 @@ class GymRepository(
         val weight = weightFor(e)
         val base = setsDao.maxPos(workoutId) ?: 0
         val sets = (1..e.sets.coerceIn(1, 10)).map { i ->
-            WorkoutSetEntity(workoutId = workoutId, exerciseId = exerciseId, setNo = i, weight = weight, reps = e.reps, done = 0, pos = base + i)
+            WorkoutSetEntity(workoutId = workoutId, exerciseId = exerciseId, setNo = i, weight = weight, reps = e.reps, done = 0, pos = base + i, targetReps = e.reps)
         }
         setsDao.insertAll(sets)
     }
@@ -94,10 +94,9 @@ class GymRepository(
         return setsDao.lastDoneWeight(e.id) ?: 0.0
     }
 
-    suspend fun deleteExercise(id: Long) {
-        setsDao.deleteForExercise(id)
-        templatesDao.deleteItemsForExercise(id)
-        exercisesDao.delete(id)
+    /** Архивирование вместо удаления: история тренировок сохраняется. */
+    suspend fun archiveExercise(id: Long) {
+        exercisesDao.archive(id)
     }
 
     suspend fun deleteWorkout(id: Long) {
@@ -105,13 +104,61 @@ class GymRepository(
         workoutsDao.delete(id)
     }
 
-    suspend fun saveTemplateItems(templateId: Long, items: List<Triple<Long, Int, Int>>) {
+    suspend fun saveTemplateItems(templateId: Long, name: String, items: List<TemplateDraft>) {
+        templatesDao.rename(templateId, name)
         templatesDao.clearItems(templateId)
         templatesDao.insertItems(
-            items.mapIndexed { index, (exerciseId, sets, reps) ->
-                TemplateExerciseEntity(templateId = templateId, exerciseId = exerciseId, position = index, sets = sets.coerceIn(1, 10), reps = reps.coerceIn(1, 100))
+            items.mapIndexed { index, item ->
+                TemplateExerciseEntity(
+                    templateId = templateId, exerciseId = item.exerciseId, position = index,
+                    sets = item.sets.coerceIn(1, 10), reps = item.reps.coerceIn(1, 300),
+                    restSeconds = item.restSeconds.coerceIn(0, 600)
+                )
             }
         )
+    }
+
+    suspend fun createTemplate(code: String, name: String): TemplateWithExercises {
+        val c = code.trim().uppercase().take(3).ifBlank { nextTemplateCode() }
+        val id = templatesDao.insert(TemplateEntity(code = c, name = name.trim()))
+        return TemplateWithExercises(TemplateEntity(id = id, code = c, name = name.trim()), emptyList())
+    }
+
+    private suspend fun nextTemplateCode(): String {
+        val used = templatesDao.allCodes().toSet()
+        for (letter in 'D'..'Z') if (letter.toString() !in used) return letter.toString()
+        for (n in 1..99) if ("T$n" !in used) return "T$n"
+        return "T"
+    }
+
+    suspend fun copyTemplate(templateId: Long): TemplateWithExercises? {
+        val source = templatesDao.byId(templateId) ?: return null
+        val code = nextTemplateCode().let { candidate ->
+            var c = candidate
+            var i = 1
+            while (templatesDao.allCodes().contains(c)) { c = candidate + i; i++ }
+            c
+        }
+        val newId = templatesDao.insert(TemplateEntity(code = code, name = "${source.template.name} (копия)"))
+        templatesDao.insertItems(
+            source.items.map { TemplateExerciseEntity(templateId = newId, exerciseId = it.exerciseId, position = it.position, sets = it.sets, reps = it.reps, restSeconds = it.restSeconds) }
+        )
+        return templatesDao.byId(newId)
+    }
+
+    suspend fun finishWorkout(id: Long) {
+        workoutsDao.finish(id, System.currentTimeMillis())
+    }
+
+    suspend fun workoutDetails(id: Long): WorkoutDetails? {
+        val w = workoutsDao.byId(id) ?: return null
+        val sets = setsDao.detailSets(id)
+        val volume = sets.filter { it.done == 1 }.sumOf { it.weight * it.reps }
+        val prev = if (sets.isEmpty()) null else {
+            val p = workoutsDao.prevVolume(w.title, w.started)
+            if (p > 0) p else null
+        }
+        return WorkoutDetails(w, sets, volume, prev)
     }
 
     suspend fun exportCsv(): String {
@@ -144,3 +191,5 @@ class GymRepository(
     private fun fmt(v: Double): String =
         if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
 }
+
+data class TemplateDraft(val exerciseId: Long, val sets: Int, val reps: Int, val restSeconds: Int)
