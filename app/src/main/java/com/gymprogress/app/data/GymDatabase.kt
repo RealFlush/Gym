@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyCompositionEntity::class,
         ProfileEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -65,6 +65,21 @@ abstract class GymDatabase : RoomDatabase() {
                 listOf("Face Pull", 3, 12, 60), listOf("Biceps Curl", 2, 12, 60),
                 listOf("Планка", 3, 45, 60)
             ))
+        )
+
+        private val EXTRA_EXERCISES = listOf(
+            listOf("Жим гантелей лёжа", "Грудь", 3, 10),
+            listOf("Тяга гантели одной рукой", "Спина", 3, 12),
+            listOf("Тяга с упором грудью", "Спина", 3, 12),
+            listOf("Молотковые сгибания", "Бицепс", 3, 12),
+            listOf("Разгибание рук с канатом", "Трицепс", 3, 12),
+            listOf("Сведение рук в кроссовере", "Грудь", 3, 12),
+            listOf("Гоблет-присед", "Ноги", 3, 12),
+            listOf("Болгарские выпады", "Ноги / ягодицы", 3, 10),
+            listOf("Подъём коленей в висе", "Пресс", 3, 12),
+            listOf("Dead Bug", "Пресс", 3, 10),
+            listOf("Боковая планка", "Пресс", 3, 30),
+            listOf("Подтягивания в гравитроне", "Спина", 3, 8)
         )
 
         private data class Quint(val code: String, val name: String, val items: List<List<Any>>)
@@ -122,7 +137,7 @@ abstract class GymDatabase : RoomDatabase() {
 
         fun build(context: Context): GymDatabase =
             Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(seedCallback)
                 .build()
 
@@ -202,6 +217,18 @@ abstract class GymDatabase : RoomDatabase() {
          * Привязка встроенных фото для уже установленных копий приложения.
          * Заполняем только пустые image, не затрагивая фото пользователя.
          */
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                EXTRA_EXERCISES.forEach { e ->
+                    db.execSQL(
+                        "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
+                            "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
+                        arrayOf(e[0], e[1], e[2], e[3], e[0])
+                    )
+                }
+            }
+        }
+
         private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 applyExerciseImages(db)
