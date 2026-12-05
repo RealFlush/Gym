@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Button
@@ -48,6 +49,10 @@ import com.gymprogress.app.data.ExerciseRow
 import com.gymprogress.app.data.ProgressPoint
 import com.gymprogress.app.data.WorkoutEntity
 import kotlin.math.roundToInt
+import java.util.Date
+import java.util.Calendar
+import java.util.Locale
+import java.text.SimpleDateFormat
 
 data class MeasurementZone(val name: String, val get: (BodyMeasurementEntity) -> Double)
 
@@ -126,6 +131,9 @@ fun ProgressScreen(
     Spacer(Modifier.height(12.dp))
 
     ExerciseDynamicsPanel(vm, exercises, suggestions, unit)
+    Spacer(Modifier.height(12.dp))
+
+    WorkoutCalendarPanel(workoutHistory, onOpenWorkout)
     Spacer(Modifier.height(12.dp))
 
     WorkoutHistoryPanel(workoutHistory, activeWorkoutId, onDeleteWorkout, onOpenWorkout)
@@ -443,6 +451,65 @@ private fun ExerciseDynamicsPanel(vm: GymViewModel, exercises: List<ExerciseRow>
     }
 }
 
+@Composable
+private fun WorkoutCalendarPanel(history: List<WorkoutEntity>, onOpenWorkout: (Long) -> Unit) {
+    var monthOffset by remember { mutableStateOf(0) }
+    var selectedDay by remember { mutableStateOf<String?>(null) }
+    val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, monthOffset) }
+    val monthTitle = SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(month.time).replaceFirstChar { it.uppercase() }
+    val firstOffset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val daysInMonth = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val cells = (0 until 42).map { index -> (index - firstOffset + 1).takeIf { it in 1..daysInMonth } }
+    val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+    val dayCounts = history.groupBy { keyFormat.format(Date(it.started)) }.mapValues { it.value.size }
+    val selectedWorkouts = selectedDay?.let { day -> history.filter { keyFormat.format(Date(it.started)) == day } }.orEmpty()
+    Panel {
+        SectionTitle("КАЛЕНДАРЬ ТРЕНИРОВОК")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { monthOffset--; selectedDay = null }) { Text("‹") }
+            Text(monthTitle, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = { monthOffset++; selectedDay = null }) { Text("›") }
+        }
+        Row(Modifier.fillMaxWidth()) { listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { day -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(day, color = Muted, fontSize = 10.sp) } } }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    val key = day?.let { d -> Calendar.getInstance().apply { timeInMillis = month.timeInMillis; set(Calendar.DAY_OF_MONTH, d) }.let { keyFormat.format(it.time) } }
+                    val count = key?.let { dayCounts[it] ?: 0 } ?: 0
+                    val selected = key != null && key == selectedDay
+                    Box(
+                        Modifier.weight(1f).padding(2.dp).height(36.dp)
+                            .background(if (selected) Accent.copy(alpha = 0.28f) else if (count > 0) Surface2 else Bg, RoundedCornerShape(8.dp))
+                            .clickable(enabled = key != null) { selectedDay = key },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (day != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(day.toString(), color = if (selected) Accent else androidx.compose.ui.graphics.Color.White, fontSize = 12.sp)
+                            if (count > 0) Text("•".repeat(count.coerceAtMost(3)), color = Accent, fontSize = 8.sp, lineHeight = 8.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (selectedDay == null) {
+            Text("Выбери день, чтобы посмотреть тренировки. Точки отмечают дни с занятиями.", color = Muted, fontSize = 11.sp)
+        } else if (selectedWorkouts.isEmpty()) {
+            Text("В этот день тренировок нет", color = Muted, fontSize = 12.sp)
+        } else {
+            Text("Тренировки за выбранный день", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            selectedWorkouts.forEach { workout ->
+                Row(Modifier.fillMaxWidth().clickable { onOpenWorkout(workout.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(workout.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatDate(workout.started, "HH:mm"), color = Muted, fontSize = 11.sp)
+                    }
+                    Text("Открыть ›", color = Accent, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun WorkoutHistoryPanel(history: List<WorkoutEntity>, activeWorkoutId: Long?, onDelete: (Long) -> Unit, onOpen: (Long) -> Unit) {
     Panel {

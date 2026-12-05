@@ -644,18 +644,41 @@ fun AddExerciseDialog(onDismiss: () -> Unit, onSave: (String, String, Int, Int) 
 }
 
 @Composable
+private fun EditableHistorySetRow(
+    id: Long, setNo: Int, initialWeightKg: Double, initialReps: Int, initiallyDone: Boolean,
+    unit: String, onSave: (Long, Double, Int, Boolean, () -> Unit) -> Unit,
+    onSaved: () -> Unit
+) {
+    var weight by remember(id) { mutableStateOf(fmt(GymViewModel.displayWeight(initialWeightKg, unit))) }
+    var reps by remember(id) { mutableStateOf(initialReps.toString()) }
+    var done by remember(id) { mutableStateOf(initiallyDone) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("#$setNo", color = Muted, fontSize = 11.sp)
+        OutlinedTextField(weight, { weight = it }, Modifier.weight(1f), label = { Text(GymViewModel.unitLabel(unit)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        OutlinedTextField(reps, { reps = it }, Modifier.width(66.dp), label = { Text("Повт.") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        Checkbox(checked = done, onCheckedChange = { done = it })
+        TextButton(onClick = { val w = parseDecimal(weight); val r = reps.toIntOrNull(); if (w != null && r != null && r >= 0) onSave(id, GymViewModel.toKg(w, unit), r, done) { onSaved() } }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("OK", color = Accent, fontSize = 12.sp) }
+    }
+}
+@Composable
 fun WorkoutDetailsDialog(
     workoutId: Long,
     unit: String,
     onDelete: (Long) -> Unit,
+    onUpdateSet: (Long, Double, Int, Boolean, () -> Unit) -> Unit,
+    onUpdateWorkout: (Long, String, Long) -> Unit,
     onDismiss: () -> Unit
 ) {
     val vm: GymViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     var details by remember(workoutId) { mutableStateOf<com.gymprogress.app.data.WorkoutDetails?>(null) }
-    LaunchedEffect(workoutId) {
+    var reload by remember(workoutId) { mutableStateOf(0) }
+    LaunchedEffect(workoutId, reload) {
         details = vm.workoutDetails(workoutId)
     }
     val d = details
+    var editMode by remember(workoutId) { mutableStateOf(false) }
+    var title by remember(workoutId) { mutableStateOf("") }
+    LaunchedEffect(d?.workout?.title) { title = d?.workout?.title ?: "" }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(d?.workout?.title ?: "Тренировка") },
@@ -665,7 +688,12 @@ fun WorkoutDetailsDialog(
             } else {
                 Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
                     val dateStr = formatDate(d.workout.started, "dd.MM.yyyy HH:mm")
-                    Text(dateStr, color = Muted, fontSize = 13.sp)
+                    if (editMode) {
+                        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Название тренировки") }, singleLine = true)
+                        Text("Дата: $dateStr", color = Muted, fontSize = 13.sp)
+                    } else {
+                        Text(dateStr, color = Muted, fontSize = 13.sp)
+                    }
                     val fin = d.workout.finished
                     if (fin != null && fin > d.workout.started) {
                         val mins = (fin - d.workout.started) / 60000
@@ -689,11 +717,19 @@ fun WorkoutDetailsDialog(
                         group.forEach { s ->
                             val mark = if (s.done == 1) "✓" else "○"
                             val target = if (s.targetReps > 0 && s.targetReps != s.reps) " (цель ${s.targetReps})" else ""
-                            Text(
-                                "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
-                                color = if (s.done == 1) androidx.compose.ui.graphics.Color.White else Muted,
-                                fontSize = 13.sp
-                            )
+                            if (editMode) {
+                                EditableHistorySetRow(
+                                    s.id, s.setNo, s.weight, s.reps, s.done == 1, unit,
+                                    onSave = { id, weight, reps, done, onUpdated -> onUpdateSet(id, weight, reps, done, onUpdated) },
+                                    onSaved = { reload++ }
+                                )
+                            } else {
+                                Text(
+                                    "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
+                                    color = if (s.done == 1) androidx.compose.ui.graphics.Color.White else Muted,
+                                    fontSize = 13.sp
+                                )
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                     }
@@ -701,9 +737,17 @@ fun WorkoutDetailsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDelete(workoutId); onDismiss() }) { Text("Удалить тренировку", color = Danger) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { editMode = !editMode }) { Text(if (editMode) "Готово" else "Изменить") }
+                TextButton(onClick = { onDelete(workoutId); onDismiss() }) { Text("Удалить", color = Danger) }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (editMode && d != null) TextButton(onClick = { onUpdateWorkout(workoutId, title, d.workout.started); editMode = false }) { Text("Сохранить название", color = Accent) }
+                TextButton(onClick = onDismiss) { Text("Закрыть") }
+            }
+        },
         containerColor = SurfaceDark
     )
 }
