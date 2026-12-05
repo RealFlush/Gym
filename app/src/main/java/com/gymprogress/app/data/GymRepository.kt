@@ -18,8 +18,8 @@ class GymRepository(
         if (exercise.reps <= 0) return 0.0
         val summary = setsDao.lastWorkoutSummary(exercise.id, exercise.reps) ?: return 0.0
         val maxDone = summary.maxWeight ?: 0.0
-        return if (summary.total > 0 && summary.total == (summary.completed ?: 0)) {
-            maxDone + if (maxDone < 40) 1.25 else 2.5
+        return if (summary.total > 0 && summary.total == (summary.completed ?: 0) && maxDone > 0) {
+            maxDone + progressionStep(exercise.muscle, maxDone)
         } else 0.0
     }
 
@@ -85,7 +85,19 @@ class GymRepository(
         val entity = exercisesDao.all().firstOrNull { it.id == exercise.id } ?: return 0.0
         val summary = setsDao.lastWorkoutSummary(exercise.id, exercise.reps) ?: return exercise.lastWeight
         val maxDone = summary.maxWeight ?: 0.0
-        return if (summary.total > 0 && summary.total == (summary.completed ?: 0)) maxDone + if (maxDone < 40) 1.25 else 2.5 else exercise.lastWeight
+        return if (summary.total > 0 && summary.total == (summary.completed ?: 0) && maxDone > 0) maxDone + progressionStep(entity.muscle, maxDone) else exercise.lastWeight
+    }
+
+    /**
+     * Консервативная двойная прогрессия: увеличиваем вес только если каждый
+     * запланированный подход выполнен с целевыми повторениями. Для малых
+     * мышечных групп шаг меньше; для тяжёлых базовых движений — по 2.5%,
+     * округляя к удобному шагу 0.5 кг.
+     */
+    private fun progressionStep(muscle: String, weight: Double): Double {
+        val smallMuscles = setOf("Бицепс", "Трицепс", "Плечи", "Икры", "Предплечье")
+        val raw = if (muscle in smallMuscles) maxOf(0.5, weight * 0.02) else maxOf(1.0, weight * 0.025)
+        return (kotlin.math.ceil(raw / 0.5) * 0.5).coerceAtMost(if (weight > 0) weight * 0.05 else 2.5)
     }
 
     private suspend fun weightFor(e: ExerciseEntity): Double {
@@ -148,6 +160,14 @@ class GymRepository(
 
     suspend fun finishWorkout(id: Long) {
         workoutsDao.finish(id, System.currentTimeMillis())
+    }
+
+    suspend fun updateWorkoutDetails(id: Long, title: String, started: Long) {
+        workoutsDao.updateDetails(id, title.trim().ifBlank { "Тренировка" }, started)
+    }
+
+    suspend fun updateWorkoutSet(id: Long, weightKg: Double, reps: Int, done: Boolean) {
+        setsDao.update(id, weightKg.coerceAtLeast(0.0), reps.coerceIn(0, 300), if (done) 1 else 0)
     }
 
     suspend fun workoutDetails(id: Long): WorkoutDetails? {
