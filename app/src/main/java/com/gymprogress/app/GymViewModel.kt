@@ -123,8 +123,9 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
         repo.updateWorkoutDetails(id, title, started)
     }
 
-    fun updatePastSet(id: Long, weightKg: Double, reps: Int, done: Boolean) = viewModelScope.launch {
+    fun updatePastSet(id: Long, weightKg: Double, reps: Int, done: Boolean, onUpdated: () -> Unit = {}) = viewModelScope.launch {
         repo.updateWorkoutSet(id, weightKg, reps, done)
+        onUpdated()
     }
 
     fun startWorkout(ids: List<Long>, title: String, onStarted: (Long) -> Unit) = viewModelScope.launch {
