@@ -670,7 +670,8 @@ fun WorkoutDetailsDialog(
 ) {
     val vm: GymViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     var details by remember(workoutId) { mutableStateOf<com.gymprogress.app.data.WorkoutDetails?>(null) }
-    LaunchedEffect(workoutId) {
+    var reload by remember(workoutId) { mutableStateOf(0) }
+    LaunchedEffect(workoutId, reload) {
         details = vm.workoutDetails(workoutId)
     }
     val d = details
@@ -716,7 +717,10 @@ fun WorkoutDetailsDialog(
                             val mark = if (s.done == 1) "✓" else "○"
                             val target = if (s.targetReps > 0 && s.targetReps != s.reps) " (цель ${s.targetReps})" else ""
                             if (editMode) {
-                                EditableHistorySetRow(s.id, s.setNo, s.weight, s.reps, s.done == 1, unit, onUpdateSet)
+                                EditableHistorySetRow(s.id, s.setNo, s.weight, s.reps, s.done == 1, unit) { id, weight, reps, done ->
+                                    onUpdateSet(id, weight, reps, done)
+                                    reload++
+                                }
                             } else {
                                 Text(
                                     "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
