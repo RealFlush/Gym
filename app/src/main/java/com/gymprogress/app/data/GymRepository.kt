@@ -94,10 +94,18 @@ class GymRepository(
      * мышечных групп шаг меньше; для тяжёлых базовых движений — по 2.5%,
      * округляя к удобному шагу 0.5 кг.
      */
+    /**
+     * Двойная прогрессия: прибавка только после выполнения целевых повторений
+     * во всех подходах последней тренировки. Малые мышечные группы получают
+     * небольшой шаг, тяжёлые базовые упражнения — больший.
+     */
     private fun progressionStep(muscle: String, weight: Double): Double {
         val smallMuscles = setOf("Бицепс", "Трицепс", "Плечи", "Икры", "Предплечье")
-        val raw = if (muscle in smallMuscles) maxOf(0.5, weight * 0.02) else maxOf(1.0, weight * 0.025)
-        return (kotlin.math.ceil(raw / 0.5) * 0.5).coerceAtMost(if (weight > 0) weight * 0.05 else 2.5)
+        return when {
+            muscle in smallMuscles -> 0.5
+            weight < 40.0 -> 1.25
+            else -> 2.5
+        }
     }
 
     private suspend fun weightFor(e: ExerciseEntity): Double {
