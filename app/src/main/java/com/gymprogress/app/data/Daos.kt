@@ -59,6 +59,9 @@ interface WorkoutsDao {
     @Query("SELECT * FROM workouts WHERE id = :id")
     suspend fun byId(id: Long): WorkoutEntity?
 
+    @Query("UPDATE workouts SET title = :title, started = :started WHERE id = :id")
+    suspend fun updateDetails(id: Long, title: String, started: Long)
+
     @Query(
         """SELECT COALESCE(SUM(ws.weight * ws.reps), 0) FROM workout_sets ws
             JOIN workouts w ON w.id = ws.workout_id
@@ -77,7 +80,7 @@ interface WorkoutSetsDao {
     fun observeForWorkout(workoutId: Long): Flow<List<WorkoutSetRow>>
 
     @Query(
-        """SELECT ws.exercise_id, e.name AS exerciseName, ws.set_no, ws.weight, ws.reps, ws.target_reps, ws.done
+        """SELECT ws.id, ws.exercise_id, e.name AS exerciseName, ws.set_no, ws.weight, ws.reps, ws.target_reps, ws.done
             FROM workout_sets ws JOIN exercises e ON e.id = ws.exercise_id
             WHERE ws.workout_id = :workoutId ORDER BY ws.pos, ws.id"""
     )
