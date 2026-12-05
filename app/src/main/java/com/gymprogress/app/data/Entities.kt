@@ -128,6 +128,7 @@ data class WorkoutSetRow(
 )
 
 data class DetailSetRow(
+    val id: Long,
     @ColumnInfo(name = "exercise_id") val exerciseId: Long,
     @ColumnInfo(name = "exerciseName") val exerciseName: String,
     @ColumnInfo(name = "set_no") val setNo: Int,
