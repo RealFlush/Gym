@@ -646,7 +646,8 @@ fun AddExerciseDialog(onDismiss: () -> Unit, onSave: (String, String, Int, Int) 
 @Composable
 private fun EditableHistorySetRow(
     id: Long, setNo: Int, initialWeightKg: Double, initialReps: Int, initiallyDone: Boolean,
-    unit: String, onSave: (Long, Double, Int, Boolean, () -> Unit) -> Unit
+    unit: String, onSave: (Long, Double, Int, Boolean, () -> Unit) -> Unit,
+    onSaved: () -> Unit
 ) {
     var weight by remember(id) { mutableStateOf(fmt(GymViewModel.displayWeight(initialWeightKg, unit))) }
     var reps by remember(id) { mutableStateOf(initialReps.toString()) }
@@ -656,7 +657,7 @@ private fun EditableHistorySetRow(
         OutlinedTextField(weight, { weight = it }, Modifier.weight(1f), label = { Text(GymViewModel.unitLabel(unit)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         OutlinedTextField(reps, { reps = it }, Modifier.width(66.dp), label = { Text("Повт.") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Checkbox(checked = done, onCheckedChange = { done = it })
-        TextButton(onClick = { val w = parseDecimal(weight); val r = reps.toIntOrNull(); if (w != null && r != null && r >= 0) onSave(id, GymViewModel.toKg(w, unit), r, done) {} }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("OK", color = Accent, fontSize = 12.sp) }
+        TextButton(onClick = { val w = parseDecimal(weight); val r = reps.toIntOrNull(); if (w != null && r != null && r >= 0) onSave(id, GymViewModel.toKg(w, unit), r, done) { onSaved() } }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("OK", color = Accent, fontSize = 12.sp) }
     }
 }
 @Composable
@@ -664,7 +665,7 @@ fun WorkoutDetailsDialog(
     workoutId: Long,
     unit: String,
     onDelete: (Long) -> Unit,
-    onUpdateSet: (Long, Double, Int, Boolean) -> Unit,
+    onUpdateSet: (Long, Double, Int, Boolean, () -> Unit) -> Unit,
     onUpdateWorkout: (Long, String, Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -717,9 +718,11 @@ fun WorkoutDetailsDialog(
                             val mark = if (s.done == 1) "✓" else "○"
                             val target = if (s.targetReps > 0 && s.targetReps != s.reps) " (цель ${s.targetReps})" else ""
                             if (editMode) {
-                                EditableHistorySetRow(s.id, s.setNo, s.weight, s.reps, s.done == 1, unit) { id, weight, reps, done, onUpdated ->
-                                    onUpdateSet(id, weight, reps, done, onUpdated)
-                                }
+                                EditableHistorySetRow(
+                                    s.id, s.setNo, s.weight, s.reps, s.done == 1, unit,
+                                    onSave = { id, weight, reps, done, onUpdated -> onUpdateSet(id, weight, reps, done, onUpdated) },
+                                    onSaved = { reload++ }
+                                )
                             } else {
                                 Text(
                                     "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
