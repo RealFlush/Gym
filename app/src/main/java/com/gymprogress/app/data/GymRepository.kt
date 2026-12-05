@@ -1,5 +1,6 @@
 package com.gymprogress.app.data
 
+import androidx.room.withTransaction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,11 +27,12 @@ class GymRepository(
         val workoutId = workoutsDao.insert(WorkoutEntity(started = System.currentTimeMillis(), title = title))
         val all = exercisesDao.all().associateBy { it.id }
         val sets = mutableListOf<WorkoutSetEntity>()
+        var pos = 0
         ids.forEach { id ->
             val e = all[id] ?: return@forEach
             val weight = weightFor(e)
             repeat(e.sets.coerceIn(1, 10)) { i ->
-                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = id, setNo = i + 1, weight = weight, reps = e.reps, done = 0))
+                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = id, setNo = i + 1, weight = weight, reps = e.reps, done = 0, pos = ++pos))
             }
         }
         setsDao.insertAll(sets)
@@ -41,15 +43,41 @@ class GymRepository(
         val workoutId = workoutsDao.insert(WorkoutEntity(started = System.currentTimeMillis(), title = title))
         val all = exercisesDao.all().associateBy { it.id }
         val sets = mutableListOf<WorkoutSetEntity>()
+        var pos = 0
         template.items.sortedBy { it.position }.forEach { item ->
             val e = all[item.exerciseId] ?: return@forEach
             val weight = weightFor(e)
             repeat(item.sets.coerceIn(1, 10)) { i ->
-                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = item.exerciseId, setNo = i + 1, weight = weight, reps = item.reps.coerceIn(1, 100), done = 0))
+                sets.add(WorkoutSetEntity(workoutId = workoutId, exerciseId = item.exerciseId, setNo = i + 1, weight = weight, reps = item.reps.coerceIn(1, 100), done = 0, pos = ++pos))
             }
         }
         setsDao.insertAll(sets)
         return workoutId
+    }
+
+    /** Добавить упражнение прямо в идущую тренировку — блок подходов в конце списка. */
+    suspend fun addExerciseToWorkout(workoutId: Long, exerciseId: Long) {
+        val e = exercisesDao.all().firstOrNull { it.id == exerciseId } ?: return
+        val weight = weightFor(e)
+        val base = setsDao.maxPos(workoutId) ?: 0
+        val sets = (1..e.sets.coerceIn(1, 10)).map { i ->
+            WorkoutSetEntity(workoutId = workoutId, exerciseId = exerciseId, setNo = i, weight = weight, reps = e.reps, done = 0, pos = base + i)
+        }
+        setsDao.insertAll(sets)
+    }
+
+    /** Переставить блок подходов упражнения на позицию выше/ниже внутри тренировки. */
+    suspend fun moveExerciseGroup(workoutId: Long, exerciseId: Long, delta: Int) = db.withTransaction {
+        val all = setsDao.forWorkout(workoutId)
+        val order = LinkedHashSet<Long>().also { acc -> all.forEach { acc.add(it.exerciseId) } }.toList()
+        val from = order.indexOf(exerciseId)
+        val to = from + delta
+        if (from < 0 || to < 0 || to >= order.size) return@withTransaction
+        val newOrder = order.toMutableList().also { val g = it.removeAt(from); it.add(to, g) }
+        var pos = 1
+        newOrder.forEach { eid ->
+            all.filter { it.exerciseId == eid }.forEach { setsDao.updatePos(it.id, pos++) }
+        }
     }
 
     suspend fun suggestedWeight(exercise: ExerciseRow): Double {

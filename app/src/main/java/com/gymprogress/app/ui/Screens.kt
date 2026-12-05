@@ -61,11 +61,27 @@ fun HomeScreen(
     exerciseCount: Int,
     workoutCount: Int,
     lastWorkoutDate: String,
+    activeWorkoutTitle: String? = null,
+    onContinue: () -> Unit = {},
     onStart: () -> Unit,
     onExercises: () -> Unit,
     onPlans: () -> Unit
 ) {
     Header("Gym Progress", "Твой тренировочный дневник")
+    activeWorkoutTitle?.let { title ->
+        Panel {
+            Text("ТРЕНИРОВКА ИДЁТ", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onContinue, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
+                Icon(Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Продолжить тренировку")
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+    }
     Panel {
         Text("ГОТОВ К ТРЕНИРОВКЕ?", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
@@ -296,6 +312,8 @@ fun ColumnScope.WorkoutScreen(
     onStart: (List<Long>) -> Unit,
     onUpdateSet: (Long, Double, Int, Boolean) -> Unit,
     onDeleteSet: (Long) -> Unit,
+    onMoveExercise: (Long, Int) -> Unit = { _, _ -> },
+    onAddToWorkout: (Long) -> Unit = {},
     onFinish: () -> Unit
 ) {
     if (workoutId == null) {
@@ -347,31 +365,100 @@ fun ColumnScope.WorkoutScreen(
                 TextButton(onClick = { RestTimer.stop() }) { Text("Сброс") }
             }
         }
+        var showAddToWorkout by remember { mutableStateOf(false) }
+        val groups = remember(sets) { sets.groupBy { it.exerciseId }.values.toList() }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            sets.groupBy { it.exerciseId }.forEach { (_, group) ->
-                item(key = "head${group.first().exerciseId}") {
-                    Text(group.first().exerciseName, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+            groups.forEachIndexed { gi, group ->
+                val exerciseId = group.first().exerciseId
+                item(key = "head$exerciseId") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+                        Text(group.first().exerciseName, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        TextButton(
+                            onClick = { onMoveExercise(exerciseId, -1) },
+                            enabled = gi > 0,
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) { Text("↑", fontWeight = FontWeight.Bold) }
+                        TextButton(
+                            onClick = { onMoveExercise(exerciseId, 1) },
+                            enabled = gi < groups.lastIndex,
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) { Text("↓", fontWeight = FontWeight.Bold) }
+                    }
                 }
                 items(group, key = { it.id }) { s ->
                     SetRow(s, unit, onUpdateSet, onDeleteSet)
                 }
             }
         }
+        OutlinedButton(onClick = { showAddToWorkout = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Добавить упражнение в тренировку")
+        }
+        Spacer(Modifier.height(6.dp))
         Button(onClick = onFinish, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bg)) {
             Icon(Icons.Default.Check, null)
             Spacer(Modifier.width(8.dp))
             Text("Завершить тренировку")
         }
+        if (showAddToWorkout) {
+            AddExerciseToWorkoutDialog(
+                exercises = exercises,
+                usedIds = sets.map { it.exerciseId }.toSet(),
+                onDismiss = { showAddToWorkout = false },
+                onSelect = { id -> onAddToWorkout(id); showAddToWorkout = false }
+            )
+        }
     }
 }
 
 @Composable
+fun AddExerciseToWorkoutDialog(
+    exercises: List<ExerciseRow>,
+    usedIds: Set<Long>,
+    onDismiss: () -> Unit,
+    onSelect: (Long) -> Unit
+) {
+    val available = exercises.filter { it.id !in usedIds }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Добавить упражнение") },
+        text = {
+            if (available.isEmpty()) {
+                Text("Все упражнения уже добавлены в тренировку.", color = Muted)
+            } else {
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    available.forEach { e ->
+                        Row(
+                            Modifier.fillMaxWidth().background(Surface2, RoundedCornerShape(12.dp)).clickable { onSelect(e.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(e.name, fontWeight = FontWeight.SemiBold)
+                                Text("${e.muscle} · ${e.sets} × ${e.reps}", color = Muted, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Default.Add, null, tint = Accent)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        containerColor = SurfaceDark
+    )
+}
+
+@Composable
 fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean) -> Unit, onDelete: (Long) -> Unit) {
-    var weight by remember(s.id, s.weight) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, unit))) }
+    // Единица ввода подхода: по умолчанию — из профиля, но можно переключить на lb
+    // для тренажёров с разметкой в фунтах. В базе вес всегда хранится в кг.
+    var entryUnit by remember(s.id) { mutableStateOf(unit) }
+    var weight by remember(s.id, s.weight, entryUnit) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, entryUnit))) }
     var reps by remember(s.id, s.reps) { mutableStateOf(s.reps.toString()) }
     fun parsedKg(): Double {
         val v = parseDecimal(weight) ?: return 0.0
-        return GymViewModel.toKg(v, unit)
+        return GymViewModel.toKg(v, entryUnit)
     }
     Row(
         Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 9.dp),
@@ -380,10 +467,15 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
         Column(Modifier.width(42.dp)) { Text("${s.setNo}", color = Muted); Text("подх.", color = Muted, fontSize = 9.sp) }
         OutlinedTextField(
             weight, { weight = it; onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, s.done == 1) },
-            Modifier.weight(1f), label = { Text(GymViewModel.unitLabel(unit)) }, singleLine = true,
+            Modifier.weight(1f), label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         )
-        Spacer(Modifier.width(7.dp))
+        TextButton(
+            onClick = { entryUnit = if (entryUnit == "LB") "KG" else "LB" },
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            modifier = Modifier.width(44.dp)
+        ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
+        Spacer(Modifier.width(3.dp))
         OutlinedTextField(
             reps, { reps = it; onChange(s.id, parsedKg(), it.toIntOrNull() ?: 0, s.done == 1) },
             Modifier.width(70.dp), label = { Text("повт.") }, singleLine = true,

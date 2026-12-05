@@ -31,7 +31,8 @@ data class WorkoutSetEntity(
     @ColumnInfo(name = "set_no") val setNo: Int,
     val weight: Double,
     val reps: Int,
-    val done: Int
+    val done: Int,
+    @ColumnInfo(name = "pos", defaultValue = "0") val pos: Int = 0
 )
 
 @Entity(tableName = "templates", indices = [Index(value = ["code"], unique = true)])
@@ -113,7 +114,8 @@ data class WorkoutSetRow(
     @ColumnInfo(name = "set_no") val setNo: Int,
     val weight: Double,
     val reps: Int,
-    val done: Int
+    val done: Int,
+    val pos: Int
 )
 
 data class HistoryPoint(

@@ -1,6 +1,7 @@
 package com.gymprogress.app
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gymprogress.app.data.BodyCompositionEntity
@@ -28,6 +29,7 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
     private val db = GymDatabase.build(app)
     private val repo = GymRepository(db)
     private val dao = db.progressDao()
+    private val prefs = app.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
 
     val exercises: StateFlow<List<ExerciseRow>> = db.exercisesDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -60,15 +62,40 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
     val profile: StateFlow<ProfileEntity?> = dao.observeProfile()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val activeWorkoutId = MutableStateFlow<Long?>(null)
+    // Активная тренировка живёт в SharedPreferences: переживает поворот экрана,
+    // сворачивание и смерть процесса — тренировка больше не «обрывается» сама.
+    private val _activeWorkoutId = MutableStateFlow(prefs.getLong(PREF_ACTIVE_ID, -1L).takeIf { it > 0 })
+    val activeWorkoutId: StateFlow<Long?> = _activeWorkoutId
+
+    private val _activeTitle = MutableStateFlow(prefs.getString(PREF_ACTIVE_TITLE, null) ?: "Тренировка")
+    val activeTitle: StateFlow<String> = _activeTitle
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val activeSets: StateFlow<List<WorkoutSetRow>> = activeWorkoutId
+    val activeSets: StateFlow<List<WorkoutSetRow>> = _activeWorkoutId
         .flatMapLatest { id -> if (id == null) kotlinx.coroutines.flow.flowOf(emptyList()) else db.workoutSetsDao().observeForWorkout(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun setActiveWorkout(id: Long?) {
-        activeWorkoutId.value = id
+    init {
+        val restored = _activeWorkoutId.value
+        if (restored != null) {
+            viewModelScope.launch {
+                if (db.workoutsDao().exists(restored) == 0) setActiveWorkout(null, null)
+            }
+        }
+    }
+
+    fun setActiveWorkout(id: Long?, title: String? = null) {
+        _activeWorkoutId.value = id
+        if (title != null) _activeTitle.value = title
+        prefs.edit().apply {
+            if (id == null) {
+                remove(PREF_ACTIVE_ID)
+                remove(PREF_ACTIVE_TITLE)
+            } else {
+                putLong(PREF_ACTIVE_ID, id)
+                title?.let { putString(PREF_ACTIVE_TITLE, it) }
+            }
+        }.apply()
     }
 
     fun exerciseHistory(exerciseId: Long) = dao.observeHistory(exerciseId)
@@ -96,6 +123,14 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSet(id: Long) = viewModelScope.launch { db.workoutSetsDao().deleteSet(id) }
+
+    fun moveExercise(workoutId: Long, exerciseId: Long, delta: Int) = viewModelScope.launch {
+        repo.moveExerciseGroup(workoutId, exerciseId, delta)
+    }
+
+    fun addExerciseToWorkout(workoutId: Long, exerciseId: Long) = viewModelScope.launch {
+        repo.addExerciseToWorkout(workoutId, exerciseId)
+    }
 
     fun saveTemplateItems(templateId: Long, items: List<Triple<Long, Int, Int>>) = viewModelScope.launch {
         repo.saveTemplateItems(templateId, items)
@@ -128,5 +163,8 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
         fun displayWeight(kg: Double, unit: String): Double = if (unit == "LB") kg / KG_IN_LB else kg
         fun toKg(value: Double, unit: String): Double = if (unit == "LB") value * KG_IN_LB else value
         fun unitLabel(unit: String): String = if (unit == "LB") "lb" else "кг"
+
+        private const val PREF_ACTIVE_ID = "active_workout_id"
+        private const val PREF_ACTIVE_TITLE = "active_workout_title"
     }
 }
