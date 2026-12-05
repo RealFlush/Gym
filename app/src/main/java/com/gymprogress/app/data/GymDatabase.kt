@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyCompositionEntity::class,
         ProfileEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -101,17 +101,28 @@ abstract class GymDatabase : RoomDatabase() {
             "Face Pull" to "asset:machines/functional_trainer.jpg"
         )
 
+        private fun applyExerciseImages(db: SupportSQLiteDatabase) {
+            EXERCISE_IMAGES.forEach { (name, path) ->
+                // Не перезаписываем фото, которое пользователь добавил сам.
+                db.execSQL(
+                    "UPDATE exercises SET image = ? WHERE name = ? AND (image IS NULL OR image = '')",
+                    arrayOf(path, name)
+                )
+            }
+        }
+
         private val seedCallback = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
                 seedExercises(db)
                 seedTemplates(db)
+                applyExerciseImages(db)
             }
         }
 
         fun build(context: Context): GymDatabase =
             Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(seedCallback)
                 .build()
 
@@ -187,6 +198,16 @@ abstract class GymDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Привязка встроенных фото для уже установленных копий приложения.
+         * Заполняем только пустые image, не затрагивая фото пользователя.
+         */
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                applyExerciseImages(db)
+            }
+        }
+
         private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE exercises ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
@@ -225,16 +246,16 @@ abstract class GymDatabase : RoomDatabase() {
                     db.execSQL("UPDATE exercises SET image = ? WHERE name = ?", arrayOf(path, name))
                 }
 
-                // Обновляем рекомендуемую программу A/B/C: порядок, подходы и повторения каждого упражнения
+                // Добавляем недостающие стандартные шаблоны, но не изменяем существующие:
+                // это сохраняет пользовательский состав, порядок и настройки A/B/C.
                 STARTER_TEMPLATES.forEach { t ->
                     db.execSQL("INSERT OR IGNORE INTO templates(code, name) VALUES(?, ?)", arrayOf(t.code, t.name))
-                    db.execSQL("UPDATE templates SET name = ? WHERE code = ?", arrayOf(t.name, t.code))
-                    db.execSQL("DELETE FROM template_exercises WHERE template_id IN (SELECT id FROM templates WHERE code = ?)", arrayOf(t.code))
                     t.items.forEachIndexed { index, item ->
                         db.execSQL(
                             "INSERT OR IGNORE INTO template_exercises(template_id, exercise_id, position, sets, reps, rest_seconds) " +
-                                "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, ?, ?, ? FROM exercises e WHERE e.name = ?",
-                            arrayOf(t.code, index, item[1], item[2], item[3], item[0])
+                                "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, ?, ?, ? FROM exercises e " +
+                                "WHERE e.name = ? AND NOT EXISTS (SELECT 1 FROM template_exercises te WHERE te.template_id = (SELECT id FROM templates WHERE code = ?) AND te.exercise_id = e.id)",
+                            arrayOf(t.code, index, item[1], item[2], item[3], item[0], t.code)
                         )
                     }
                 }

@@ -2,6 +2,7 @@ package com.gymprogress.app.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -25,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GymTheme(content: @Composable () -> Unit) {
@@ -83,16 +89,57 @@ fun loadExerciseBitmap(context: android.content.Context, path: String?): android
     }.getOrNull()
 }
 
+private val EXERCISE_IMAGE_ASSETS = mapOf(
+    "Shoulder Press" to "asset:exercises/shoulder_press_start.webp",
+    "Incline Press" to "asset:exercises/incline_press_start.webp",
+    "Seated Row" to "asset:exercises/seated_row_start.webp",
+    "Lat Pulldown" to "asset:machines/lat_pulldown.jpg",
+    "Leg Curl" to "asset:exercises/leg_curl_start.webp",
+    "Leg Press" to "asset:exercises/leg_press_start.webp",
+    "Chest Press" to "asset:machines/chest_press.jpg",
+    "Biceps Curl" to "asset:exercises/biceps_curl_start.webp",
+    "Triceps Extension" to "asset:exercises/triceps_extension_start.webp",
+    "Romanian Deadlift" to "asset:exercises/romanian_deadlift_start.webp",
+    "Разведение гантелей в стороны" to "asset:exercises/lateral_raise_start.webp",
+    "Face Pull" to "asset:machines/functional_trainer.jpg",
+    "Hip Thrust" to "asset:exercises/hip_thrust_start.webp",
+    "Подъём на носки" to "asset:exercises/calf_raise_start.webp",
+    "Cable Crunch" to "asset:exercises/cable_crunch_start.webp",
+    "Reverse Pec Deck" to "asset:exercises/reverse_pec_deck_start.webp",
+    "Планка" to "asset:exercises/plank_hold.webp",
+    "Разгибание ног в тренажёре" to "asset:machines/leg_extension.jpg",
+    "Гиперэкстензия" to "asset:machines/back_extension.jpg",
+    "Разгибание поясницы в тренажёре" to "asset:machines/low_back.jpg",
+    "Кроссовер на блоке" to "asset:machines/crossover.jpg",
+    "Сгибание рук на блоке" to "asset:machines/cable_column.jpg",
+    "Жим штанги лёжа" to "asset:machines/bench_press.jpg"
+)
+
+/**
+ * Пользовательское фото имеет приоритет. Если его нет, используется встроенная
+ * фотография тренажёра или иллюстрация упражнения. Все ресурсы доступны офлайн.
+ * Декодирование выполняется в IO-пуле, а не во время Compose-композиции.
+ */
 @Composable
-fun ExerciseImage(path: String?, size: Dp, corner: Dp = 12.dp) {
+fun ExerciseImage(path: String?, size: Dp, corner: Dp = 12.dp, fallbackName: String? = null) {
     val context = LocalContext.current
-    val bitmap = remember(path) { loadExerciseBitmap(context, path) }
+    val resolvedPath = path ?: fallbackName?.let { EXERCISE_IMAGE_ASSETS[it] }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, resolvedPath) {
+        value = withContext(Dispatchers.IO) { loadExerciseBitmap(context, resolvedPath) }
+    }
     if (bitmap != null) {
         Image(
-            bitmap = bitmap,
-            contentDescription = null,
+            bitmap = bitmap!!,
+            contentDescription = fallbackName ?: "Упражнение",
             modifier = Modifier.size(size).clip(RoundedCornerShape(corner)),
             contentScale = ContentScale.Crop
         )
+    } else {
+        Box(
+            modifier = Modifier.size(size).clip(RoundedCornerShape(corner)).background(Surface2),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🏋️", fontSize = (size.value * 0.42f).sp)
+        }
     }
 }
