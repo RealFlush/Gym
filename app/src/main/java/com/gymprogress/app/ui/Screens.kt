@@ -177,7 +177,7 @@ fun ColumnScope.ExerciseListScreen(
                 Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).clickable { onToggle(e.id) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExerciseImage(e.image, if (compact) 40.dp else 56.dp)
+                ExerciseImage(e.image, if (compact) 40.dp else 56.dp, fallbackName = e.name)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.name, fontWeight = FontWeight.SemiBold)
@@ -252,7 +252,11 @@ fun TemplatesScreen(
                 val names = exercises.associateBy { it.id }
                 t.items.sortedBy { it.position }.forEach { item ->
                     val rest = if (item.restSeconds > 0) " · отдых ${item.restSeconds}с" else ""
-                    Text("• ${names[item.exerciseId]?.name ?: "—"} — ${item.sets} × ${item.reps}$rest", color = Muted, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                        ExerciseImage(names[item.exerciseId]?.image, 30.dp, corner = 7.dp, fallbackName = names[item.exerciseId]?.name)
+                        Spacer(Modifier.width(8.dp))
+                        Text("${names[item.exerciseId]?.name ?: "—"} — ${item.sets} × ${item.reps}$rest", color = Muted, fontSize = 13.sp)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -460,7 +464,7 @@ fun ColumnScope.WorkoutScreen(
                 val groupRest = group.first().restSeconds.takeIf { it > 0 }
                 item(key = "head$exerciseId") {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
-                        ExerciseImage(exercisesById[exerciseId]?.image, 44.dp)
+                        ExerciseImage(exercisesById[exerciseId]?.image, 44.dp, fallbackName = exercisesById[exerciseId]?.name)
                         if (exercisesById[exerciseId]?.image != null) Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(group.first().exerciseName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
