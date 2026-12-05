@@ -45,6 +45,8 @@ import com.gymprogress.app.ui.HomeScreen
 import com.gymprogress.app.ui.ProgressScreen
 import com.gymprogress.app.ui.TemplateEditorDialog
 import com.gymprogress.app.ui.TemplatesScreen
+import com.gymprogress.app.ui.NewTemplateDialog
+import com.gymprogress.app.ui.WorkoutDetailsDialog
 import com.gymprogress.app.ui.WorkoutScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -68,6 +70,9 @@ fun GymApp(vm: GymViewModel = viewModel()) {
     var showAdd by remember { mutableStateOf(false) }
     var editingTemplate by remember { mutableStateOf<com.gymprogress.app.data.TemplateWithExercises?>(null) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    var showNewTemplate by remember { mutableStateOf(false) }
+    var detailsWorkoutId by remember { mutableStateOf<Long?>(null) }
+    var pendingPhotoFor by remember { mutableStateOf<com.gymprogress.app.data.ExerciseRow?>(null) }
 
     val exercises by vm.exercises.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
@@ -112,6 +117,12 @@ fun GymApp(vm: GymViewModel = viewModel()) {
         }
     }
 
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        val ex = pendingPhotoFor
+        if (uri != null && ex != null) vm.attachExercisePhoto(ex.id, uri, context.contentResolver)
+        pendingPhotoFor = null
+    }
+
     GymTheme {
         Scaffold(containerColor = com.gymprogress.app.ui.Bg, bottomBar = {
             NavigationBar(containerColor = com.gymprogress.app.ui.SurfaceDark, contentColor = androidx.compose.ui.graphics.Color.White) {
@@ -152,13 +163,16 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         unit = unit,
                         onToggle = { id -> selected = if (selected.contains(id)) selected - id else selected + id },
                         onAdd = { showAdd = true },
-                        onDelete = { vm.deleteExercise(it.id) }
+                        onArchive = { vm.archiveExercise(it.id) },
+                        onAttachPhoto = { e -> pendingPhotoFor = e; photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     )
                     2 -> TemplatesScreen(
                         templates = templates,
                         exercises = exercises,
                         unit = unit,
                         onEdit = { editingTemplate = it },
+                        onCopy = { t -> vm.copyTemplate(t.template.id) { } },
+                        onCreate = { showNewTemplate = true },
                         onStart = { t ->
                             if (activeWorkoutId != null) { tab = 3 } else {
                                 val title = "${t.template.code} · ${t.template.name}"
@@ -186,7 +200,7 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         onDeleteSet = { id -> vm.deleteSet(id) },
                         onMoveExercise = { exerciseId, delta -> activeWorkoutId?.let { vm.moveExercise(it, exerciseId, delta) } },
                         onAddToWorkout = { exerciseId -> activeWorkoutId?.let { vm.addExerciseToWorkout(it, exerciseId) } },
-                        onFinish = { vm.setActiveWorkout(null, null); tab = 0 }
+                        onFinish = { vm.finishWorkout { vm.setActiveWorkout(null, null); tab = 0 } }
                     )
                     4 -> ProgressScreen(
                         vm = vm,
@@ -206,21 +220,42 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         onDeleteComposition = { vm.deleteComposition(it) },
                         onDeleteWorkout = { id -> if (id == activeWorkoutId) vm.setActiveWorkout(null, null); vm.deleteWorkout(id) },
                         activeWorkoutId = activeWorkoutId,
+                        onOpenWorkout = { id -> detailsWorkoutId = id },
                         onExport = { exportLauncher.launch("gym_progress_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.csv") }
                     )
                 }
             }
         }
         if (showAdd) AddExerciseDialog(onDismiss = { showAdd = false }, onSave = { n, m, s, r -> vm.addExercise(n, m, s, r); showAdd = false })
+        if (showNewTemplate) {
+            NewTemplateDialog(
+                onDismiss = { showNewTemplate = false },
+                onCreate = { code, name ->
+                    showNewTemplate = false
+                    vm.createTemplate(code, name) { t -> editingTemplate = t }
+                }
+            )
+        }
         editingTemplate?.let { template ->
             TemplateEditorDialog(
                 template = template,
                 exercises = exercises,
                 onDismiss = { editingTemplate = null },
-                onSave = { items ->
-                    vm.saveTemplateItems(template.template.id, items)
+                onSave = { name, items ->
+                    vm.saveTemplateItems(
+                        template.template.id, name,
+                        items.map { com.gymprogress.app.data.TemplateDraft(it.exerciseId, it.sets, it.reps, it.rest) }
+                    )
                     editingTemplate = null
                 }
+            )
+        }
+        detailsWorkoutId?.let { id ->
+            WorkoutDetailsDialog(
+                workoutId = id,
+                unit = unit,
+                onDelete = { vm.deleteWorkout(it) },
+                onDismiss = { detailsWorkoutId = null }
             )
         }
     }

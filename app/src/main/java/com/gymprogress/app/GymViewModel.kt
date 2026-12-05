@@ -12,6 +12,7 @@ import com.gymprogress.app.data.ExerciseRow
 import com.gymprogress.app.data.GymDatabase
 import com.gymprogress.app.data.GymRepository
 import com.gymprogress.app.data.ProfileEntity
+import com.gymprogress.app.data.TemplateDraft
 import com.gymprogress.app.data.TemplateWithExercises
 import com.gymprogress.app.data.WorkoutSetRow
 import com.gymprogress.app.data.WorkoutEntity
@@ -106,7 +107,15 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
         db.exercisesDao().insert(ExerciseEntity(name = name, muscle = muscle, sets = sets, reps = reps))
     }
 
-    fun deleteExercise(id: Long) = viewModelScope.launch { repo.deleteExercise(id) }
+    fun archiveExercise(id: Long) = viewModelScope.launch { repo.archiveExercise(id) }
+
+    fun attachExercisePhoto(id: Long, uri: android.net.Uri, resolver: android.content.ContentResolver) = viewModelScope.launch {
+        runCatching {
+            val file = java.io.File(getApplication<Application>().filesDir, "exercise_$id.jpg")
+            resolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+            db.exercisesDao().setImage(id, file.absolutePath)
+        }
+    }
 
     fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id) }
 
@@ -132,9 +141,24 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
         repo.addExerciseToWorkout(workoutId, exerciseId)
     }
 
-    fun saveTemplateItems(templateId: Long, items: List<Triple<Long, Int, Int>>) = viewModelScope.launch {
-        repo.saveTemplateItems(templateId, items)
+    fun saveTemplateItems(templateId: Long, name: String, items: List<TemplateDraft>) = viewModelScope.launch {
+        repo.saveTemplateItems(templateId, name, items)
     }
+
+    fun createTemplate(code: String, name: String, onCreated: (TemplateWithExercises) -> Unit) = viewModelScope.launch {
+        onCreated(repo.createTemplate(code, name))
+    }
+
+    fun copyTemplate(templateId: Long, onCopied: (TemplateWithExercises?) -> Unit) = viewModelScope.launch {
+        onCopied(repo.copyTemplate(templateId))
+    }
+
+    fun finishWorkout(onFinished: () -> Unit = {}) = viewModelScope.launch {
+        activeWorkoutId.value?.let { repo.finishWorkout(it) }
+        onFinished()
+    }
+
+    suspend fun workoutDetails(id: Long) = repo.workoutDetails(id)
 
     fun addBodyWeight(kg: Double) = viewModelScope.launch {
         dao.addBodyWeight(BodyWeightEntity(measuredAt = System.currentTimeMillis(), weight = kg))

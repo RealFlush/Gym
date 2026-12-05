@@ -13,14 +13,17 @@ data class ExerciseEntity(
     val name: String,
     val muscle: String,
     val sets: Int,
-    val reps: Int
+    val reps: Int,
+    @ColumnInfo(name = "archived", defaultValue = "0") val archived: Int = 0,
+    val image: String? = null
 )
 
 @Entity(tableName = "workouts")
 data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val started: Long,
-    val title: String
+    val title: String,
+    val finished: Long? = null
 )
 
 @Entity(tableName = "workout_sets")
@@ -32,7 +35,9 @@ data class WorkoutSetEntity(
     val weight: Double,
     val reps: Int,
     val done: Int,
-    @ColumnInfo(name = "pos", defaultValue = "0") val pos: Int = 0
+    @ColumnInfo(name = "pos", defaultValue = "0") val pos: Int = 0,
+    @ColumnInfo(name = "target_reps", defaultValue = "0") val targetReps: Int = 0,
+    @ColumnInfo(name = "rest_seconds", defaultValue = "0") val restSeconds: Int = 0
 )
 
 @Entity(tableName = "templates", indices = [Index(value = ["code"], unique = true)])
@@ -48,7 +53,8 @@ data class TemplateExerciseEntity(
     @ColumnInfo(name = "exercise_id") val exerciseId: Long,
     val position: Int,
     val sets: Int,
-    val reps: Int
+    val reps: Int,
+    @ColumnInfo(name = "rest_seconds", defaultValue = "0") val restSeconds: Int = 0
 )
 
 @Entity(tableName = "body_weight")
@@ -103,7 +109,8 @@ data class ExerciseRow(
     val sets: Int,
     val reps: Int,
     val lastWeight: Double,
-    val personalRecord: Double
+    val personalRecord: Double,
+    val image: String? = null
 )
 
 data class WorkoutSetRow(
@@ -115,7 +122,26 @@ data class WorkoutSetRow(
     val weight: Double,
     val reps: Int,
     val done: Int,
-    val pos: Int
+    val pos: Int,
+    @ColumnInfo(name = "target_reps") val targetReps: Int,
+    @ColumnInfo(name = "rest_seconds") val restSeconds: Int
+)
+
+data class DetailSetRow(
+    @ColumnInfo(name = "exercise_id") val exerciseId: Long,
+    @ColumnInfo(name = "exerciseName") val exerciseName: String,
+    @ColumnInfo(name = "set_no") val setNo: Int,
+    val weight: Double,
+    val reps: Int,
+    @ColumnInfo(name = "target_reps") val targetReps: Int,
+    val done: Int
+)
+
+data class WorkoutDetails(
+    val workout: WorkoutEntity,
+    val sets: List<DetailSetRow>,
+    val volume: Double,
+    val prevVolume: Double?
 )
 
 data class HistoryPoint(

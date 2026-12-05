@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyCompositionEntity::class,
         ProfileEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -35,13 +35,39 @@ abstract class GymDatabase : RoomDatabase() {
             listOf("Seated Row", "Спина", 3, 12), listOf("Lat Pulldown", "Спина", 3, 12),
             listOf("Leg Curl", "Ноги", 3, 12), listOf("Leg Press", "Ноги", 3, 12),
             listOf("Chest Press", "Грудь", 3, 10), listOf("Biceps Curl", "Бицепс", 3, 12),
-            listOf("Triceps Extension", "Трицепс", 3, 12), listOf("Romanian Deadlift", "Ноги / ягодицы", 3, 12)
+            listOf("Triceps Extension", "Трицепс", 3, 12), listOf("Romanian Deadlift", "Ноги / ягодицы", 3, 10),
+            listOf("Разведение гантелей в стороны", "Плечи", 3, 12), listOf("Face Pull", "Плечи", 3, 12),
+            listOf("Hip Thrust", "Ягодицы", 3, 12), listOf("Подъём на носки", "Икры", 3, 15),
+            listOf("Cable Crunch", "Пресс", 3, 12), listOf("Reverse Pec Deck", "Плечи", 3, 12),
+            listOf("Планка", "Пресс", 3, 45),
+            listOf("Разгибание ног в тренажёре", "Ноги", 3, 12), listOf("Гиперэкстензия", "Поясница", 3, 12),
+            listOf("Разгибание поясницы в тренажёре", "Поясница", 3, 12), listOf("Кроссовер на блоке", "Грудь", 3, 12),
+            listOf("Сгибание рук на блоке", "Бицепс", 3, 12), listOf("Жим штанги лёжа", "Грудь", 3, 10)
         )
+
+        // Рекомендуемая программа: 2 тренировки с акцентом на верх тела + 1 на ноги.
+        // Формат: код, название, список (упражнение, подходы, повторения, отдых в секундах).
         private val STARTER_TEMPLATES = listOf(
-            Triple("A", "Верх тела · жим и тяга", listOf("Incline Press", "Shoulder Press", "Seated Row", "Lat Pulldown", "Triceps Extension", "Biceps Curl")),
-            Triple("B", "Ноги и ягодицы", listOf("Leg Press", "Leg Curl", "Romanian Deadlift")),
-            Triple("C", "Смешанная тренировка", listOf("Chest Press", "Lat Pulldown", "Shoulder Press", "Leg Curl", "Biceps Curl", "Triceps Extension"))
+            Quint("A", "Верх тела · грудь, спина, руки", listOf(
+                listOf("Incline Press", 3, 10, 90), listOf("Seated Row", 3, 12, 90),
+                listOf("Lat Pulldown", 3, 12, 90), listOf("Shoulder Press", 3, 10, 90),
+                listOf("Chest Press", 2, 12, 90), listOf("Biceps Curl", 3, 12, 60),
+                listOf("Triceps Extension", 3, 12, 60)
+            )),
+            Quint("B", "Ноги и ягодицы", listOf(
+                listOf("Leg Press", 3, 12, 120), listOf("Leg Curl", 3, 12, 90),
+                listOf("Разгибание ног в тренажёре", 3, 12, 90), listOf("Romanian Deadlift", 3, 10, 120),
+                listOf("Hip Thrust", 3, 12, 90), listOf("Подъём на носки", 3, 15, 60)
+            )),
+            Quint("C", "Верх тела + корпус", listOf(
+                listOf("Chest Press", 3, 10, 90), listOf("Lat Pulldown", 3, 12, 90),
+                listOf("Seated Row", 3, 12, 90), listOf("Разведение гантелей в стороны", 3, 12, 60),
+                listOf("Face Pull", 3, 12, 60), listOf("Biceps Curl", 2, 12, 60),
+                listOf("Планка", 3, 45, 60)
+            ))
         )
+
+        private data class Quint(val code: String, val name: String, val items: List<List<Any>>)
 
         fun seedExercises(db: SupportSQLiteDatabase) {
             STARTER_EXERCISES.forEach { e ->
@@ -50,17 +76,30 @@ abstract class GymDatabase : RoomDatabase() {
         }
 
         fun seedTemplates(db: SupportSQLiteDatabase) {
-            STARTER_TEMPLATES.forEach { (code, name, exerciseNames) ->
-                db.execSQL("INSERT OR IGNORE INTO templates(code, name) VALUES(?, ?)", arrayOf(code, name))
-                exerciseNames.forEachIndexed { index, exerciseName ->
+            STARTER_TEMPLATES.forEach { t ->
+                db.execSQL("INSERT OR IGNORE INTO templates(code, name) VALUES(?, ?)", arrayOf(t.code, t.name))
+                t.items.forEachIndexed { index, item ->
                     db.execSQL(
-                        "INSERT OR IGNORE INTO template_exercises(template_id, exercise_id, position, sets, reps) " +
-                            "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, 3, 10 FROM exercises e WHERE e.name = ?",
-                        arrayOf(code, index, exerciseName)
+                        "INSERT OR IGNORE INTO template_exercises(template_id, exercise_id, position, sets, reps, rest_seconds) " +
+                            "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, ?, ?, ? FROM exercises e WHERE e.name = ?",
+                        arrayOf(t.code, index, item[1], item[2], item[3], item[0])
                     )
                 }
             }
         }
+
+        // Фото тренажёров (снимки пользователя из папки photo/) привязаны к упражнениям.
+        private val EXERCISE_IMAGES = listOf(
+            "Chest Press" to "asset:machines/chest_press.jpg",
+            "Lat Pulldown" to "asset:machines/lat_pulldown.jpg",
+            "Разгибание ног в тренажёре" to "asset:machines/leg_extension.jpg",
+            "Гиперэкстензия" to "asset:machines/back_extension.jpg",
+            "Разгибание поясницы в тренажёре" to "asset:machines/low_back.jpg",
+            "Кроссовер на блоке" to "asset:machines/crossover.jpg",
+            "Сгибание рук на блоке" to "asset:machines/cable_column.jpg",
+            "Жим штанги лёжа" to "asset:machines/bench_press.jpg",
+            "Face Pull" to "asset:machines/functional_trainer.jpg"
+        )
 
         private val seedCallback = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -72,7 +111,7 @@ abstract class GymDatabase : RoomDatabase() {
 
         fun build(context: Context): GymDatabase =
             Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(seedCallback)
                 .build()
 
@@ -144,6 +183,60 @@ abstract class GymDatabase : RoomDatabase() {
                             "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
                         arrayOf(e[0], e[1], e[2], e[3], e[0])
                     )
+                }
+            }
+        }
+
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercises ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE exercises ADD COLUMN image TEXT")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN finished INTEGER")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN target_reps INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN rest_seconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE template_exercises ADD COLUMN rest_seconds INTEGER NOT NULL DEFAULT 0")
+
+                MACHINE_EXERCISES.forEach { e ->
+                    db.execSQL(
+                        "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
+                            "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
+                        arrayOf(e[0], e[1], e[2], e[3], e[0])
+                    )
+                }
+
+                // Новые упражнения из плана A/B/C
+                listOf(
+                    listOf("Разведение гантелей в стороны", "Плечи", 3, 12),
+                    listOf("Face Pull", "Плечи", 3, 12),
+                    listOf("Hip Thrust", "Ягодицы", 3, 12),
+                    listOf("Подъём на носки", "Икры", 3, 15),
+                    listOf("Cable Crunch", "Пресс", 3, 12),
+                    listOf("Reverse Pec Deck", "Плечи", 3, 12),
+                    listOf("Планка", "Пресс", 3, 45)
+                ).forEach { e ->
+                    db.execSQL(
+                        "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
+                            "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
+                        arrayOf(e[0], e[1], e[2], e[3], e[0])
+                    )
+                }
+
+                EXERCISE_IMAGES.forEach { (name, path) ->
+                    db.execSQL("UPDATE exercises SET image = ? WHERE name = ?", arrayOf(path, name))
+                }
+
+                // Обновляем рекомендуемую программу A/B/C: порядок, подходы и повторения каждого упражнения
+                STARTER_TEMPLATES.forEach { t ->
+                    db.execSQL("INSERT OR IGNORE INTO templates(code, name) VALUES(?, ?)", arrayOf(t.code, t.name))
+                    db.execSQL("UPDATE templates SET name = ? WHERE code = ?", arrayOf(t.name, t.code))
+                    db.execSQL("DELETE FROM template_exercises WHERE template_id IN (SELECT id FROM templates WHERE code = ?)", arrayOf(t.code))
+                    t.items.forEachIndexed { index, item ->
+                        db.execSQL(
+                            "INSERT OR IGNORE INTO template_exercises(template_id, exercise_id, position, sets, reps, rest_seconds) " +
+                                "SELECT (SELECT id FROM templates WHERE code = ?), e.id, ?, ?, ?, ? FROM exercises e WHERE e.name = ?",
+                            arrayOf(t.code, index, item[1], item[2], item[3], item[0])
+                        )
+                    }
                 }
             }
         }
