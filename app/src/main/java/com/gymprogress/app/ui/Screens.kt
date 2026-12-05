@@ -400,7 +400,7 @@ fun ColumnScope.WorkoutScreen(
     selected: Set<Long>,
     onToggle: (Long) -> Unit,
     onStart: (List<Long>) -> Unit,
-    onUpdateSet: (Long, Double, Int, Boolean, () -> Unit) -> Unit,
+    onUpdateSet: (Long, Double, Int, Boolean) -> Unit,
     onDeleteSet: (Long) -> Unit,
     onMoveExercise: (Long, Int) -> Unit = { _, _ -> },
     onAddToWorkout: (Long) -> Unit = {},
