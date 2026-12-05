@@ -119,6 +119,14 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id) }
 
+    fun updateWorkoutDetails(id: Long, title: String, started: Long) = viewModelScope.launch {
+        repo.updateWorkoutDetails(id, title, started)
+    }
+
+    fun updatePastSet(id: Long, weightKg: Double, reps: Int, done: Boolean) = viewModelScope.launch {
+        repo.updateWorkoutSet(id, weightKg, reps, done)
+    }
+
     fun startWorkout(ids: List<Long>, title: String, onStarted: (Long) -> Unit) = viewModelScope.launch {
         onStarted(repo.startWorkout(ids, title))
     }
