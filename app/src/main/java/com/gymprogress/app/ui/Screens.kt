@@ -717,8 +717,8 @@ fun WorkoutDetailsDialog(
                             val mark = if (s.done == 1) "✓" else "○"
                             val target = if (s.targetReps > 0 && s.targetReps != s.reps) " (цель ${s.targetReps})" else ""
                             if (editMode) {
-                                EditableHistorySetRow(s.id, s.setNo, s.weight, s.reps, s.done == 1, unit) { id, weight, reps, done ->
-                                    onUpdateSet(id, weight, reps, done) { reload++ }
+                                EditableHistorySetRow(s.id, s.setNo, s.weight, s.reps, s.done == 1, unit) { id, weight, reps, done, onUpdated ->
+                                    onUpdateSet(id, weight, reps, done, onUpdated)
                                 }
                             } else {
                                 Text(
