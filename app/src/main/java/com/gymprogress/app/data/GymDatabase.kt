@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyCompositionEntity::class,
         ProfileEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -72,7 +72,7 @@ abstract class GymDatabase : RoomDatabase() {
 
         fun build(context: Context): GymDatabase =
             Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(seedCallback)
                 .build()
 
@@ -118,6 +118,33 @@ abstract class GymDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS body_composition(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, measured_at INTEGER NOT NULL, fat_pct REAL NOT NULL, muscle_kg REAL NOT NULL, water_pct REAL NOT NULL, visceral INTEGER NOT NULL)")
 
                 db.execSQL("CREATE TABLE IF NOT EXISTS profile(id INTEGER NOT NULL, height REAL NOT NULL, sex TEXT NOT NULL, age INTEGER NOT NULL, target_weight REAL NOT NULL, weight_unit TEXT NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+
+        // Тренажёры с фото из папки photo/ репозитория:
+        // chest press (уже есть), lat pulldown (уже есть), leg extension, back extension,
+        // low-back машина Paramount, функциональный тренажёр (кроссовер),
+        // блочная рама (сгибание на бицепс), скамья со стойками (жим штанги лёжа).
+        private val MACHINE_EXERCISES = listOf(
+            listOf("Разгибание ног в тренажёре", "Ноги", 3, 12),
+            listOf("Гиперэкстензия", "Поясница", 3, 12),
+            listOf("Разгибание поясницы в тренажёре", "Поясница", 3, 12),
+            listOf("Кроссовер на блоке", "Грудь", 3, 12),
+            listOf("Сгибание рук на блоке", "Бицепс", 3, 12),
+            listOf("Жим штанги лёжа", "Грудь", 3, 10)
+        )
+
+        private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN pos INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE workout_sets SET pos = id")
+                MACHINE_EXERCISES.forEach { e ->
+                    db.execSQL(
+                        "INSERT INTO exercises(name, muscle, sets, reps) SELECT ?, ?, ?, ? " +
+                            "WHERE NOT EXISTS(SELECT 1 FROM exercises WHERE name = ?)",
+                        arrayOf(e[0], e[1], e[2], e[3], e[0])
+                    )
+                }
             }
         }
     }

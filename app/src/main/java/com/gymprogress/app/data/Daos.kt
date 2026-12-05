@@ -43,16 +43,25 @@ interface WorkoutsDao {
 
     @Query("SELECT * FROM workouts ORDER BY started DESC")
     fun observeHistory(): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT COUNT(*) FROM workouts WHERE id = :id")
+    suspend fun exists(id: Long): Int
 }
 
 @Dao
 interface WorkoutSetsDao {
     @Query(
-        """SELECT ws.id, ws.workout_id, ws.exercise_id, e.name AS exerciseName, ws.set_no, ws.weight, ws.reps, ws.done
+        """SELECT ws.id, ws.workout_id, ws.exercise_id, e.name AS exerciseName, ws.set_no, ws.weight, ws.reps, ws.done, ws.pos
             FROM workout_sets ws JOIN exercises e ON e.id = ws.exercise_id
-            WHERE ws.workout_id = :workoutId ORDER BY ws.id"""
+            WHERE ws.workout_id = :workoutId ORDER BY ws.pos, ws.id"""
     )
     fun observeForWorkout(workoutId: Long): Flow<List<WorkoutSetRow>>
+
+    @Query("SELECT * FROM workout_sets WHERE workout_id = :workoutId ORDER BY pos, id")
+    suspend fun forWorkout(workoutId: Long): List<WorkoutSetEntity>
+
+    @Query("UPDATE workout_sets SET pos = :pos WHERE id = :id")
+    suspend fun updatePos(id: Long, pos: Int)
 
     @Query("UPDATE workout_sets SET weight = :weight, reps = :reps, done = :done WHERE id = :id")
     suspend fun update(id: Long, weight: Double, reps: Int, done: Int)
@@ -82,6 +91,9 @@ interface WorkoutSetsDao {
 
     @Query("SELECT weight FROM workout_sets WHERE exercise_id = :exerciseId AND done = 1 ORDER BY id DESC LIMIT 1")
     suspend fun lastDoneWeight(exerciseId: Long): Double?
+
+    @Query("SELECT MAX(pos) FROM workout_sets WHERE workout_id = :workoutId")
+    suspend fun maxPos(workoutId: Long): Int?
 }
 
 @Dao

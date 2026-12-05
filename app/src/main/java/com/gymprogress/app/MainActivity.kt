@@ -65,8 +65,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GymApp(vm: GymViewModel = viewModel()) {
     var tab by remember { mutableIntStateOf(0) }
-    var activeWorkout by remember { mutableStateOf<Long?>(null) }
-    var activeTitle by remember { mutableStateOf("Тренировка") }
     var showAdd by remember { mutableStateOf(false) }
     var editingTemplate by remember { mutableStateOf<com.gymprogress.app.data.TemplateWithExercises?>(null) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
@@ -78,6 +76,8 @@ fun GymApp(vm: GymViewModel = viewModel()) {
     val lastWorkoutStarted by vm.lastWorkoutStarted.collectAsState()
     val profile by vm.profile.collectAsState()
     val activeSets by vm.activeSets.collectAsState()
+    val activeWorkoutId by vm.activeWorkoutId.collectAsState()
+    val activeTitle by vm.activeTitle.collectAsState()
     val unit = profile?.weightUnit ?: "KG"
 
     val context = LocalContext.current
@@ -133,7 +133,15 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         exerciseCount = exercises.size,
                         workoutCount = workoutCount,
                         lastWorkoutDate = lastWorkoutStarted?.let { SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(it)) } ?: "Пока нет тренировок",
-                        onStart = { if (selected.isNotEmpty()) { activeTitle = "Своя тренировка"; vm.startWorkout(selected.toList(), activeTitle) { id -> activeWorkout = id; vm.setActiveWorkout(id); selected = emptySet(); tab = 3 } } else tab = 1 },
+                        activeWorkoutTitle = activeWorkoutId?.let { activeTitle },
+                        onContinue = { tab = 3 },
+                        onStart = {
+                            if (activeWorkoutId != null) tab = 3
+                            else if (selected.isNotEmpty()) {
+                                val title = "Своя тренировка"
+                                vm.startWorkout(selected.toList(), title) { id -> vm.setActiveWorkout(id, title); selected = emptySet(); tab = 3 }
+                            } else tab = 1
+                        },
                         onExercises = { tab = 1 },
                         onPlans = { tab = 2 }
                     )
@@ -151,10 +159,15 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         exercises = exercises,
                         unit = unit,
                         onEdit = { editingTemplate = it },
-                        onStart = { t -> activeTitle = "${t.template.code} · ${t.template.name}"; vm.startWorkout(t, activeTitle) { id -> activeWorkout = id; vm.setActiveWorkout(id); tab = 3 } }
+                        onStart = { t ->
+                            if (activeWorkoutId != null) { tab = 3 } else {
+                                val title = "${t.template.code} · ${t.template.name}"
+                                vm.startWorkout(t, title) { id -> vm.setActiveWorkout(id, title); tab = 3 }
+                            }
+                        }
                     )
                     3 -> WorkoutScreen(
-                        workoutId = activeWorkout,
+                        workoutId = activeWorkoutId,
                         workoutTitle = activeTitle,
                         sets = activeSets,
                         remaining = remaining,
@@ -163,10 +176,17 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         unit = unit,
                         selected = selected,
                         onToggle = { id -> selected = if (selected.contains(id)) selected - id else selected + id },
-                        onStart = { ids -> activeTitle = "Своя тренировка"; vm.startWorkout(ids, activeTitle) { id -> activeWorkout = id; vm.setActiveWorkout(id) } },
+                        onStart = { ids ->
+                            if (activeWorkoutId == null && ids.isNotEmpty()) {
+                                val title = "Своя тренировка"
+                                vm.startWorkout(ids, title) { id -> vm.setActiveWorkout(id, title) }
+                            }
+                        },
                         onUpdateSet = { id, w, r, d -> vm.updateSet(id, w, r, d) },
                         onDeleteSet = { id -> vm.deleteSet(id) },
-                        onFinish = { activeWorkout = null; vm.setActiveWorkout(null); tab = 0 }
+                        onMoveExercise = { exerciseId, delta -> activeWorkoutId?.let { vm.moveExercise(it, exerciseId, delta) } },
+                        onAddToWorkout = { exerciseId -> activeWorkoutId?.let { vm.addExerciseToWorkout(it, exerciseId) } },
+                        onFinish = { vm.setActiveWorkout(null, null); tab = 0 }
                     )
                     4 -> ProgressScreen(
                         vm = vm,
@@ -184,8 +204,8 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         onDeleteMeasurement = { vm.deleteMeasurement(it) },
                         onAddComposition = { vm.addComposition(it) },
                         onDeleteComposition = { vm.deleteComposition(it) },
-                        onDeleteWorkout = { id -> if (id == activeWorkout) { activeWorkout = null; vm.setActiveWorkout(null) }; vm.deleteWorkout(id) },
-                        activeWorkoutId = activeWorkout,
+                        onDeleteWorkout = { id -> if (id == activeWorkoutId) vm.setActiveWorkout(null, null); vm.deleteWorkout(id) },
+                        activeWorkoutId = activeWorkoutId,
                         onExport = { exportLauncher.launch("gym_progress_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.csv") }
                     )
                 }
