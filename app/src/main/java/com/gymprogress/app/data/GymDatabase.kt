@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BodyWeightEntity::class,
         BodyMeasurementEntity::class,
         BodyCompositionEntity::class,
-        ProfileEntity::class
+        ProfileEntity::class,
+        CardioActivityEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class GymDatabase : RoomDatabase() {
     abstract fun templatesDao(): TemplatesDao
     abstract fun progressDao(): ProgressDao
     abstract fun exportDao(): ExportDao
+    abstract fun cardioDao(): CardioDao
 
     companion object {
         private val STARTER_EXERCISES = listOf(
@@ -148,7 +150,7 @@ abstract class GymDatabase : RoomDatabase() {
 
         fun build(context: Context): GymDatabase =
             Room.databaseBuilder(context, GymDatabase::class.java, "gym_progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .addCallback(seedCallback)
                 .build()
 
@@ -228,7 +230,7 @@ abstract class GymDatabase : RoomDatabase() {
          * Привязка встроенных фото для уже установленных копий приложения.
          * Заполняем только пустые image, не затрагивая фото пользователя.
          */
-        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+        private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {\n            override fun migrate(db: SupportSQLiteDatabase) {\n                db.execSQL(\"CREATE TABLE IF NOT EXISTS cardio_activities (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at INTEGER NOT NULL, activity TEXT NOT NULL, duration_seconds INTEGER NOT NULL, distance_km REAL NOT NULL, calories REAL NOT NULL, avg_heart_rate INTEGER NOT NULL, avg_speed REAL NOT NULL, incline REAL NOT NULL, pace TEXT NOT NULL, mets REAL NOT NULL, notes TEXT NOT NULL)\")\n            }\n        }\n\n        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 seedExtraExercises(db)
             }
