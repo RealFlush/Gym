@@ -55,6 +55,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +77,7 @@ fun GymApp(vm: GymViewModel = viewModel()) {
     var showNewTemplate by remember { mutableStateOf(false) }
     var detailsWorkoutId by remember { mutableStateOf<Long?>(null) }
     var pendingPhotoFor by remember { mutableStateOf<com.gymprogress.app.data.ExerciseRow?>(null) }
+    var recognizedCardioText by remember { mutableStateOf<String?>(null) }
 
     val exercises by vm.exercises.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
@@ -123,6 +127,20 @@ fun GymApp(vm: GymViewModel = viewModel()) {
         val ex = pendingPhotoFor
         if (uri != null && ex != null) vm.attachExercisePhoto(ex.id, uri, context.contentResolver)
         pendingPhotoFor = null
+    }
+
+    val cardioPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { InputImage.fromFilePath(context, uri) }
+                .onSuccess { image ->
+                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    recognizer.process(image)
+                        .addOnSuccessListener { result -> recognizedCardioText = result.text }
+                        .addOnFailureListener { recognizedCardioText = null }
+                        .addOnCompleteListener { recognizer.close() }
+                }
+                .onFailure { recognizedCardioText = null }
+        }
     }
 
     GymTheme {
@@ -208,7 +226,9 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                     5 -> CardioScreen(
                         activities = cardioActivities,
                         onAdd = { vm.addCardio(it) },
-                        onDelete = { vm.deleteCardio(it) }
+                        onDelete = { vm.deleteCardio(it) },
+                        onScanPhoto = { cardioPhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        recognizedText = recognizedCardioText
                     )
                     4 -> ProgressScreen(
                         vm = vm,
