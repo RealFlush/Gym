@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +35,9 @@ import java.util.Locale
 fun CardioScreen(
     activities: List<CardioActivityEntity>,
     onAdd: (CardioActivityEntity) -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    onScanPhoto: () -> Unit = {},
+    recognizedText: String? = null
 ) {
     var minutes by remember { mutableStateOf("52") }
     var seconds by remember { mutableStateOf("0") }
@@ -46,10 +49,31 @@ fun CardioScreen(
     var pace by remember { mutableStateOf("11:46") }
     var mets by remember { mutableStateOf("5.5") }
     var notes by remember { mutableStateOf("") }
+    var ocrMessage by remember { mutableStateOf("") }
+    LaunchedEffect(recognizedText) {
+        val raw = recognizedText.orEmpty()
+        if (raw.isNotBlank()) {
+            val values = Regex("""\\d{1,2}:\\d{2}:\\d{2}|\\d{1,2}:\\d{2}|\\d+(?:[.,]\\d+)?""").findAll(raw).map { it.value }.toList()
+            values.getOrNull(0)?.split(":")?.takeIf { it.size == 3 }?.let {
+                minutes = ((it[0].toIntOrNull() ?: 0) * 60 + (it[1].toIntOrNull() ?: 0)).toString()
+                seconds = it[2]
+            }
+            values.getOrNull(1)?.let { distance = it.replace(',', '.') }
+            values.getOrNull(2)?.let { calories = it.replace(',', '.') }
+            values.getOrNull(3)?.let { pulse = it }
+            values.getOrNull(4)?.let { speed = it.replace(',', '.') }
+            values.getOrNull(5)?.let { incline = it.replace(',', '.') }
+            values.getOrNull(6)?.let { pace = it }
+            values.getOrNull(7)?.let { mets = it.replace(',', '.') }
+            ocrMessage = "Данные распознаны. Проверь показатели и нажми «Сохранить ходьбу»."
+        }
+    }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Header("Ходьба и кардио", "Добавляй показатели с дорожки вручную или по фото")
         Panel {
             Text("НОВАЯ АКТИВНОСТЬ", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onScanPhoto) { Text("Заполнить по фотографии дисплея") }
+            if (ocrMessage.isNotBlank()) Text(ocrMessage, color = Accent, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(minutes, { minutes = it }, Modifier.weight(1f), label = { Text("Минуты") }, singleLine = true)
                 OutlinedTextField(seconds, { seconds = it }, Modifier.weight(1f), label = { Text("Секунды") }, singleLine = true)
