@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gymprogress.app.rest.RestTimer
 import com.gymprogress.app.ui.AddExerciseDialog
+import com.gymprogress.app.ui.CardioScreen
 import com.gymprogress.app.ui.ExerciseListScreen
 import com.gymprogress.app.ui.GymTheme
 import com.gymprogress.app.ui.HomeScreen
@@ -54,6 +55,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +77,7 @@ fun GymApp(vm: GymViewModel = viewModel()) {
     var showNewTemplate by remember { mutableStateOf(false) }
     var detailsWorkoutId by remember { mutableStateOf<Long?>(null) }
     var pendingPhotoFor by remember { mutableStateOf<com.gymprogress.app.data.ExerciseRow?>(null) }
+    var recognizedCardioText by remember { mutableStateOf<String?>(null) }
 
     val exercises by vm.exercises.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
@@ -80,6 +85,7 @@ fun GymApp(vm: GymViewModel = viewModel()) {
     val workoutCount by vm.workoutCount.collectAsState()
     val lastWorkoutStarted by vm.lastWorkoutStarted.collectAsState()
     val profile by vm.profile.collectAsState()
+    val cardioActivities by vm.cardioActivities.collectAsState()
     val activeSets by vm.activeSets.collectAsState()
     val activeWorkoutId by vm.activeWorkoutId.collectAsState()
     val activeTitle by vm.activeTitle.collectAsState()
@@ -123,6 +129,20 @@ fun GymApp(vm: GymViewModel = viewModel()) {
         pendingPhotoFor = null
     }
 
+    val cardioPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { InputImage.fromFilePath(context, uri) }
+                .onSuccess { image ->
+                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    recognizer.process(image)
+                        .addOnSuccessListener { result -> recognizedCardioText = result.text }
+                        .addOnFailureListener { recognizedCardioText = null }
+                        .addOnCompleteListener { recognizer.close() }
+                }
+                .onFailure { recognizedCardioText = null }
+        }
+    }
+
     GymTheme {
         Scaffold(containerColor = com.gymprogress.app.ui.Bg, bottomBar = {
             NavigationBar(containerColor = com.gymprogress.app.ui.SurfaceDark, contentColor = androidx.compose.ui.graphics.Color.White) {
@@ -131,9 +151,10 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.FitnessCenter, null) }, label = { Text("Планы") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.PlayArrow, null) }, label = { Text("Зал") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Insights, null) }, label = { Text("Прогресс") })
+            NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.FitnessCenter, null) }, label = { Text("Кардио") })
             }
         }) { padding ->
-            val scrollable = tab == 0 || tab == 4
+            val scrollable = tab == 0 || tab == 4 || tab == 5
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -201,6 +222,13 @@ fun GymApp(vm: GymViewModel = viewModel()) {
                         onMoveExercise = { exerciseId, delta -> activeWorkoutId?.let { vm.moveExercise(it, exerciseId, delta) } },
                         onAddToWorkout = { exerciseId -> activeWorkoutId?.let { vm.addExerciseToWorkout(it, exerciseId) } },
                         onFinish = { vm.finishWorkout { vm.setActiveWorkout(null, null); tab = 0 } }
+                    )
+                    5 -> CardioScreen(
+                        activities = cardioActivities,
+                        onAdd = { vm.addCardio(it) },
+                        onDelete = { vm.deleteCardio(it) },
+                        onScanPhoto = { cardioPhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        recognizedText = recognizedCardioText
                     )
                     4 -> ProgressScreen(
                         vm = vm,

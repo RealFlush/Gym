@@ -232,3 +232,16 @@ data class ExportWorkoutRow(
     val reps: Int,
     val done: Int
 )
+
+
+@Dao
+interface CardioDao {
+    @Query("SELECT * FROM cardio_activities ORDER BY started_at DESC")
+    fun observeAll(): Flow<List<CardioActivityEntity>>
+
+    @Insert
+    suspend fun insert(activity: CardioActivityEntity)
+
+    @Query("DELETE FROM cardio_activities WHERE id = :id")
+    suspend fun delete(id: Long)
+}

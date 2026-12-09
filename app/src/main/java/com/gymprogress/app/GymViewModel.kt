@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.gymprogress.app.data.BodyCompositionEntity
 import com.gymprogress.app.data.BodyMeasurementEntity
 import com.gymprogress.app.data.BodyWeightEntity
+import com.gymprogress.app.data.CardioActivityEntity
 import com.gymprogress.app.data.ExerciseEntity
 import com.gymprogress.app.data.ExerciseRow
 import com.gymprogress.app.data.GymDatabase
@@ -30,6 +31,13 @@ class GymViewModel(app: Application) : AndroidViewModel(app) {
     private val db = GymDatabase.build(app)
     private val repo = GymRepository(db)
     private val dao = db.progressDao()
+    private val cardioDao = db.cardioDao()
+
+    val cardioActivities: StateFlow<List<CardioActivityEntity>> = cardioDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun addCardio(activity: CardioActivityEntity) = viewModelScope.launch { cardioDao.insert(activity) }
+    fun deleteCardio(id: Long) = viewModelScope.launch { cardioDao.delete(id) }
     private val prefs = app.getSharedPreferences("gym_prefs", Context.MODE_PRIVATE)
 
     val exercises: StateFlow<List<ExerciseRow>> = db.exercisesDao().observeAll()

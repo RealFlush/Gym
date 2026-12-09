@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
@@ -136,6 +137,7 @@ fun ColumnScope.ExerciseListScreen(
     trailing: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     var pendingDelete by remember { mutableStateOf<ExerciseRow?>(null) }
+    var detailsExercise by remember { mutableStateOf<ExerciseRow?>(null) }
     var query by remember { mutableStateOf("") }
     var muscleFilter by remember { mutableStateOf<String?>(null) }
     var compact by remember { mutableStateOf(false) }
@@ -196,6 +198,9 @@ fun ColumnScope.ExerciseListScreen(
                 if (allowDelete) {
                     TextButton(onClick = { onAttachPhoto(e) }, contentPadding = PaddingValues(horizontal = 2.dp)) { Text("📷", fontSize = 15.sp) }
                 }
+                IconButton(onClick = { detailsExercise = e }) {
+                    Icon(Icons.Default.Info, contentDescription = "Техника выполнения", tint = Accent)
+                }
                 Checkbox(checked = selected.contains(e.id), onCheckedChange = { onToggle(e.id) }, colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Bg))
                 if (allowDelete) {
                     IconButton(onClick = { pendingDelete = e }) {
@@ -206,6 +211,32 @@ fun ColumnScope.ExerciseListScreen(
         }
     }
     trailing?.invoke(this)
+    detailsExercise?.let { target ->
+        val instruction = if (target.name.contains("планк", ignoreCase = true)) {
+            "Упрись предплечьями в пол, локти держи под плечами. Выстрой тело в прямую линию, напряги пресс и ягодицы, не прогибай поясницу. Дыши ровно и удерживай положение заданное время."
+        } else if (target.name.contains("жим", ignoreCase = true) || target.name.contains("press", ignoreCase = true)) {
+            "Зафиксируй спину и стопы. Опускай рукояти подконтрольно, затем выжимай без рывков. Не отрывай спину от опоры."
+        } else if (target.name.contains("тяга", ignoreCase = true) || target.name.contains("row", ignoreCase = true) || target.name.contains("pulldown", ignoreCase = true)) {
+            "Сохраняй нейтральное положение спины. Начинай движение лопатками, тяни рукоять к корпусу и медленно возвращай её. Не используй инерцию."
+        } else {
+            "Сохраняй устойчивое положение корпуса, выполняй движение плавно и в комфортной амплитуде. Не используй рывки и контролируй возврат веса."
+        }
+        AlertDialog(
+            onDismissRequest = { detailsExercise = null },
+            title = { Text(target.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExerciseImage(target.image, 180.dp, fallbackName = target.name)
+                    Text("${target.muscle} · ${target.sets} подхода × ${target.reps} повторений", color = Muted, fontSize = 12.sp)
+                    Text("Техника выполнения", fontWeight = FontWeight.SemiBold)
+                    Text(instruction, fontSize = 13.sp)
+                    Text("Начинай с лёгкой нагрузки и сначала отработай правильную технику.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { detailsExercise = null }) { Text("Закрыть") } },
+            containerColor = SurfaceDark
+        )
+    }
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -565,10 +596,11 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
     var entryUnit by remember(s.id) { mutableStateOf(unit) }
     var weight by remember(s.id) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, entryUnit))) }
     var reps by remember(s.id) { mutableStateOf(if (s.reps > 0) s.reps.toString() else "") }
+    val isTimed = s.exerciseName.contains("планк", ignoreCase = true)
 
     fun parsedKg(): Double {
         val v = parseDecimal(weight) ?: return 0.0
-        return GymViewModel.toKg(v, entryUnit)
+        return if (isTimed) 0.0 else GymViewModel.toKg(v, entryUnit)
     }
     fun commit(done: Boolean = s.done == 1) {
         onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, done)
@@ -584,23 +616,27 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(42.dp)) { Text("${s.setNo}", color = Muted); Text("подх.", color = Muted, fontSize = 9.sp) }
-        OutlinedTextField(
-            weight, { weight = it },
-            Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
-            label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
-        )
-        TextButton(
-            onClick = { toggleUnit() },
-            contentPadding = PaddingValues(horizontal = 4.dp),
-            modifier = Modifier.width(44.dp)
-        ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
-        Spacer(Modifier.width(3.dp))
+        if (!isTimed) {
+            OutlinedTextField(
+                weight, { weight = it },
+                Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
+                label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
+            )
+            TextButton(
+                onClick = { toggleUnit() },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.width(44.dp)
+            ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
+            Spacer(Modifier.width(3.dp))
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         OutlinedTextField(
             reps, { reps = it },
             Modifier.width(76.dp).onFocusChanged { if (!it.isFocused) commit() },
-            label = { Text(if (s.targetReps > 0) "повт. из ${s.targetReps}" else "повт.") }, singleLine = true,
+            label = { Text(if (isTimed) "сек." else if (s.targetReps > 0) "повт. из ${s.targetReps}" else "повт.") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
         )
@@ -724,8 +760,13 @@ fun WorkoutDetailsDialog(
                                     onSaved = { reload++ }
                                 )
                             } else {
+                                val resultText = if (s.exerciseName.contains("планк", ignoreCase = true)) {
+                                    "  $mark подход ${s.setNo}: ${s.reps} сек"
+                                } else {
+                                    "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target"
+                                }
                                 Text(
-                                    "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
+                                    resultText,
                                     color = if (s.done == 1) androidx.compose.ui.graphics.Color.White else Muted,
                                     fontSize = 13.sp
                                 )

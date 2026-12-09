@@ -163,3 +163,20 @@ data class LastWorkoutSummary(
     val completed: Int?,
     val maxWeight: Double?
 )
+
+
+@Entity(tableName = "cardio_activities")
+data class CardioActivityEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "started_at") val startedAt: Long,
+    val activity: String = "Ходьба",
+    @ColumnInfo(name = "duration_seconds") val durationSeconds: Int,
+    @ColumnInfo(name = "distance_km") val distanceKm: Double = 0.0,
+    val calories: Double = 0.0,
+    @ColumnInfo(name = "avg_heart_rate") val avgHeartRate: Int = 0,
+    @ColumnInfo(name = "avg_speed") val avgSpeed: Double = 0.0,
+    val incline: Double = 0.0,
+    val pace: String = "",
+    val mets: Double = 0.0,
+    val notes: String = ""
+)
