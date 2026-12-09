@@ -760,8 +760,13 @@ fun WorkoutDetailsDialog(
                                     onSaved = { reload++ }
                                 )
                             } else {
+                                val resultText = if (s.exerciseName.contains("планк", ignoreCase = true)) {
+                                    "  $mark подход ${s.setNo}: ${s.reps} сек"
+                                } else {
+                                    "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target"
+                                }
                                 Text(
-                                    "  $mark подход ${s.setNo}: ${fmt(GymViewModel.displayWeight(s.weight, unit))} $wUnit × ${s.reps}$target",
+                                    resultText,
                                     color = if (s.done == 1) androidx.compose.ui.graphics.Color.White else Muted,
                                     fontSize = 13.sp
                                 )
