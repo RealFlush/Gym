@@ -565,10 +565,11 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
     var entryUnit by remember(s.id) { mutableStateOf(unit) }
     var weight by remember(s.id) { mutableStateOf(if (s.weight == 0.0) "" else fmt(GymViewModel.displayWeight(s.weight, entryUnit))) }
     var reps by remember(s.id) { mutableStateOf(if (s.reps > 0) s.reps.toString() else "") }
+    val isTimed = s.exerciseName.contains("планк", ignoreCase = true)
 
     fun parsedKg(): Double {
         val v = parseDecimal(weight) ?: return 0.0
-        return GymViewModel.toKg(v, entryUnit)
+        return if (isTimed) 0.0 else GymViewModel.toKg(v, entryUnit)
     }
     fun commit(done: Boolean = s.done == 1) {
         onChange(s.id, parsedKg(), reps.toIntOrNull() ?: 0, done)
@@ -584,23 +585,27 @@ fun SetRow(s: WorkoutSetRow, unit: String, onChange: (Long, Double, Int, Boolean
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(42.dp)) { Text("${s.setNo}", color = Muted); Text("подх.", color = Muted, fontSize = 9.sp) }
-        OutlinedTextField(
-            weight, { weight = it },
-            Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
-            label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
-        )
-        TextButton(
-            onClick = { toggleUnit() },
-            contentPadding = PaddingValues(horizontal = 4.dp),
-            modifier = Modifier.width(44.dp)
-        ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
-        Spacer(Modifier.width(3.dp))
+        if (!isTimed) {
+            OutlinedTextField(
+                weight, { weight = it },
+                Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
+                label = { Text(GymViewModel.unitLabel(entryUnit)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
+            )
+            TextButton(
+                onClick = { toggleUnit() },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.width(44.dp)
+            ) { Text(GymViewModel.unitLabel(if (entryUnit == "LB") "KG" else "LB"), color = Accent, fontSize = 12.sp) }
+            Spacer(Modifier.width(3.dp))
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         OutlinedTextField(
             reps, { reps = it },
             Modifier.width(76.dp).onFocusChanged { if (!it.isFocused) commit() },
-            label = { Text(if (s.targetReps > 0) "повт. из ${s.targetReps}" else "повт.") }, singleLine = true,
+            label = { Text(if (isTimed) "сек." else if (s.targetReps > 0) "повт. из ${s.targetReps}" else "повт.") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
         )
