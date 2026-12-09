@@ -53,7 +53,7 @@ fun CardioScreen(
     LaunchedEffect(recognizedText) {
         val raw = recognizedText.orEmpty()
         if (raw.isNotBlank()) {
-            val values = Regex("""\\d{1,2}:\\d{2}:\\d{2}|\\d{1,2}:\\d{2}|\\d+(?:[.,]\\d+)?""").findAll(raw).map { it.value }.toList()
+            val values = Regex("""\d{1,2}:\d{2}:\d{2}|\d{1,2}:\d{2}|\d+(?:[.,]\d+)?""").findAll(raw).map { it.value }.toList()
             values.getOrNull(0)?.split(":")?.takeIf { it.size == 3 }?.let {
                 minutes = ((it[0].toIntOrNull() ?: 0) * 60 + (it[1].toIntOrNull() ?: 0)).toString()
                 seconds = it[2]
