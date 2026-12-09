@@ -230,7 +230,13 @@ abstract class GymDatabase : RoomDatabase() {
          * Привязка встроенных фото для уже установленных копий приложения.
          * Заполняем только пустые image, не затрагивая фото пользователя.
          */
-        private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {\n            override fun migrate(db: SupportSQLiteDatabase) {\n                db.execSQL(\"CREATE TABLE IF NOT EXISTS cardio_activities (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at INTEGER NOT NULL, activity TEXT NOT NULL, duration_seconds INTEGER NOT NULL, distance_km REAL NOT NULL, calories REAL NOT NULL, avg_heart_rate INTEGER NOT NULL, avg_speed REAL NOT NULL, incline REAL NOT NULL, pace TEXT NOT NULL, mets REAL NOT NULL, notes TEXT NOT NULL)\")\n            }\n        }\n\n        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+        private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cardio_activities (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at INTEGER NOT NULL, activity TEXT NOT NULL, duration_seconds INTEGER NOT NULL, distance_km REAL NOT NULL, calories REAL NOT NULL, avg_heart_rate INTEGER NOT NULL, avg_speed REAL NOT NULL, incline REAL NOT NULL, pace TEXT NOT NULL, mets REAL NOT NULL, notes TEXT NOT NULL)")
+            }
+        }
+
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 seedExtraExercises(db)
             }
